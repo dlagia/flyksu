@@ -114,6 +114,52 @@ impl JsonArr {
     }
 }
 
+fn is_stock_oem_ro_overlay(src: &str, opts: &str) -> bool {
+    if src != "overlay" && src != "overlayfs" {
+        return false;
+    }
+    let mut lowerdir_val: Option<&str> = None;
+    let mut is_ro = false;
+    for opt in opts.split(',') {
+        if opt == "ro" {
+            is_ro = true;
+        } else if opt.starts_with("upperdir=") || opt.starts_with("workdir=") {
+            return false;
+        } else if let Some(val) = opt.strip_prefix("lowerdir=") {
+            lowerdir_val = Some(val);
+        }
+    }
+    if !is_ro {
+        return false;
+    }
+    let Some(lower) = lowerdir_val else {
+        return false;
+    };
+    if lower.is_empty() {
+        return false;
+    }
+    // Every lowerdir layer must reside on a stock read-only OEM partition.
+    const STOCK_PREFIXES: &[&str] = &[
+        "/system/",
+        "/vendor/",
+        "/product/",
+        "/system_ext/",
+        "/odm/",
+        "/mnt/vendor/mi_ext/",
+        "/mi_ext/",
+        "/my_",
+        "/prism/",
+        "/optics/",
+        "/oem/",
+        "product/",
+        "system/",
+        "vendor/",
+    ];
+    lower
+        .split(':')
+        .all(|dir| !dir.is_empty() && STOCK_PREFIXES.iter().any(|p| dir.starts_with(p)))
+}
+
 pub fn scan_mounts_text(mounts: &str) -> Vec<String> {
     let mut hits = Vec::new();
     let suspicious_tokens = [
@@ -122,6 +168,7 @@ pub fn scan_mounts_text(mounts: &str) -> Vec<String> {
         "apatch",
         "debug_ramdisk",
         "/data/adb",
+        "/data/local",
         "worker/upper",
         "zygisk",
     ];
@@ -136,12 +183,14 @@ pub fn scan_mounts_text(mounts: &str) -> Vec<String> {
         let src = parts[0];
         let target = parts[1];
         let fstype = parts[2];
+        let opts = parts.get(3).copied().unwrap_or("");
 
         let token_hit = suspicious_tokens.iter().any(|t| lower.contains(t));
         let overlay_on_sys = fstype == "overlay"
             && sensitive_targets
                 .iter()
-                .any(|p| target == *p || target.starts_with(&format!("{p}/")));
+                .any(|p| target == *p || target.starts_with(&format!("{p}/")))
+            && !is_stock_oem_ro_overlay(src, opts);
         let tmpfs_on_bin = fstype == "tmpfs"
             && (target.starts_with("/system/bin") || target.starts_with("/system/xbin"));
 
@@ -485,18 +534,42 @@ pub fn run_audit() -> AuditReport {
         });
     }
 
-    // 7. Kernel hardening & cmdline check
+    // 7. Kernel hardening & cmdline check (permission-aware for 0440 /proc/cmdline)
     if let Some(cmdline) = read_trimmed("/proc/cmdline") {
         let bad_cmd = scan_cmdline_text(&cmdline);
         if !bad_cmd.is_empty() {
-            findings.push(Finding {
-                id: "cmdline_unlocked".into(),
-                category: "kernel".into(),
-                severity: Severity::Medium,
-                title: "Bootloader/verifiedboot state visible in /proc/cmdline".into(),
-                detail: bad_cmd.join(", "),
-                hint: "Ensure /proc/cmdline is restricted or spoofed via SUSFS/KSU patch.".into(),
-            });
+            let cmd_mode = fs::metadata("/proc/cmdline")
+                .map(|m| m.mode() & 0o777)
+                .unwrap_or(0o444);
+            let world_readable = (cmd_mode & 0o004) != 0;
+            if !world_readable {
+                findings.push(Finding {
+                    id: "cmdline_restricted".into(),
+                    category: "kernel".into(),
+                    severity: Severity::Pass,
+                    title: "/proc/cmdline is restricted from non-root apps".into(),
+                    detail: format!("mode=0{:o}; root sees {}", cmd_mode, bad_cmd.join(", ")),
+                    hint: "Non-root apps cannot read /proc/cmdline directly.".into(),
+                });
+            } else if susfs.is_some() {
+                findings.push(Finding {
+                    id: "cmdline_unlocked_susfs".into(),
+                    category: "kernel".into(),
+                    severity: Severity::Low,
+                    title: "Bootloader state visible to root in /proc/cmdline".into(),
+                    detail: format!("mode=0{:o}; {}", cmd_mode, bad_cmd.join(", ")),
+                    hint: "Verify SUSFS cmdline spoof masks verifiedbootstate for non-root apps.".into(),
+                });
+            } else {
+                findings.push(Finding {
+                    id: "cmdline_unlocked".into(),
+                    category: "kernel".into(),
+                    severity: Severity::Medium,
+                    title: "Bootloader/verifiedboot state visible in /proc/cmdline".into(),
+                    detail: format!("mode=0{:o}; {}", cmd_mode, bad_cmd.join(", ")),
+                    hint: "Restrict /proc/cmdline permissions or spoof via SUSFS/KSU patch.".into(),
+                });
+            }
         }
     }
     if let Some(kptr) = read_trimmed("/proc/sys/kernel/kptr_restrict") {
@@ -541,16 +614,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn detects_suspicious_mounts() {
+    fn detects_suspicious_mounts_and_ignores_stock_oem_ro_overlays() {
         let sample = "\
 /dev/block/dm-0 / ext4 ro 0 0\n\
-KSU /system/bin overlay ro,lowerdir=/data/adb/modules/x/system/bin 0 0\n\
+overlay /product/overlay overlay ro,seclabel,relatime,lowerdir=/mnt/vendor/mi_ext/product/overlay/:/product/overlay 0 0\n\
+overlay /system/app overlay ro,seclabel,lowerdir=/mnt/vendor/mi_ext/system/app/:/product/pangu/system/app/:/system/app 0 0\n\
+KSU /system/bin overlay ro,lowerdir=/data/adb/modules/x/system/bin:/system/bin 0 0\n\
+overlay /vendor/etc overlay ro,lowerdir=/data/sneaky:/vendor/etc 0 0\n\
+overlay /vendor/lib overlay rw,lowerdir=/vendor/lib,upperdir=/mnt/u,workdir=/mnt/w 0 0\n\
 tmpfs /dev tmpfs rw 0 0\n\
 overlay /vendor overlay ro 0 0\n";
         let hits = scan_mounts_text(sample);
-        assert_eq!(hits.len(), 2);
+        assert_eq!(hits.len(), 4, "hits={hits:?}");
         assert!(hits[0].contains("KSU"));
-        assert!(hits[1].contains("/vendor"));
+        assert!(hits[1].contains("/vendor/etc"));
+        assert!(hits[2].contains("/vendor/lib"));
+        assert!(hits[3].contains("-> /vendor"));
     }
 
     #[test]

@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.1.4
+- Made `/proc/mounts` overlay scanner distinguish stock read-only OEM overlays (e.g. Xiaomi `mi_ext`/`pangu`, OnePlus `my_*`, Samsung `prism`/`optics` with strictly read-only stock `lowerdir=`) from root/module/writable overlays.
+- Made `/proc/cmdline` audit permission-aware: restricted `0440`/`0400` `/proc/cmdline` (unreadable by non-root apps) reports `PASS` instead of a false `MEDIUM` warning, with localized EN/ID/ZH strings.
+
 ## v1.1.3
 - Fixed topbar safe-area inset padding (`env(safe-area-inset-top)`) so the Refresh button is never blocked by the status bar in edge-to-edge KernelSU WebViews.
 - Added visible loading state, live refresh timestamp, press animation, re-entry guard, and localized toast feedback on Refresh, Dry-Run, and Snapshot buttons.
