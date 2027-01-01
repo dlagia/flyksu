@@ -12,6 +12,7 @@ const SELF_MODULE_ID: &str = "flyksu";
 #[derive(Clone, Debug)]
 pub struct RuntimePrefs {
     pub auto_props_sync: bool,
+    pub auto_kernel_harden: bool,
     pub service_avc_interval: u32,
 }
 
@@ -19,6 +20,7 @@ impl Default for RuntimePrefs {
     fn default() -> Self {
         Self {
             auto_props_sync: false,
+            auto_kernel_harden: false,
             service_avc_interval: 120,
         }
     }
@@ -30,6 +32,9 @@ impl RuntimePrefs {
         let kv = parse_kv_file(&state_dir.join("flyksu.conf"));
         if let Some(v) = kv.get("auto_props_sync") {
             prefs.auto_props_sync = v == "1" || v.eq_ignore_ascii_case("true");
+        }
+        if let Some(v) = kv.get("auto_kernel_harden") {
+            prefs.auto_kernel_harden = v == "1" || v.eq_ignore_ascii_case("true");
         }
         if let Some(v) = kv.get("service_avc_interval").and_then(|s| s.parse().ok()) {
             if (30..=86400).contains(&v) {
@@ -57,7 +62,7 @@ pub fn set_config_value(
 ) -> Result<(String, String), String> {
     let trimmed = val.trim();
     match key {
-        "auto_props_sync" => {
+        "auto_props_sync" | "auto_kernel_harden" => {
             let b = parse_bool(trimmed)?;
             let norm = if b { "true" } else { "false" }.to_string();
             let path = state_dir.join("flyksu.conf");
@@ -163,7 +168,7 @@ pub fn set_config_value(
             Ok((key.into(), norm))
         }
         other => Err(format!(
-            "unknown config key '{other}' (allowed: auto_props_sync, service_avc_interval, max_boot_failures, avc_threshold, rescue_mode, auto_disable_on_avc, protected_modules)"
+            "unknown config key '{other}' (allowed: auto_props_sync, auto_kernel_harden, service_avc_interval, max_boot_failures, avc_threshold, rescue_mode, auto_disable_on_avc, protected_modules)"
         )),
     }
 }
@@ -179,6 +184,7 @@ pub fn handle_config(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String>
             if cfg.json {
                 let out = JsonVal::obj()
                     .bool("auto_props_sync", prefs.auto_props_sync)
+                    .bool("auto_kernel_harden", prefs.auto_kernel_harden)
                     .uint("service_avc_interval", prefs.service_avc_interval as u64)
                     .uint("max_boot_failures", gcfg.max_boot_failures as u64)
                     .uint("avc_threshold", gcfg.avc_threshold as u64)
@@ -189,6 +195,7 @@ pub fn handle_config(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String>
                 println!("{}", out.to_json_string());
             } else {
                 println!("auto_props_sync={}", prefs.auto_props_sync);
+                println!("auto_kernel_harden={}", prefs.auto_kernel_harden);
                 println!("service_avc_interval={}", prefs.service_avc_interval);
                 println!("max_boot_failures={}", gcfg.max_boot_failures);
                 println!("avc_threshold={}", gcfg.avc_threshold);

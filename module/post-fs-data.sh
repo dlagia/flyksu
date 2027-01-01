@@ -17,4 +17,9 @@ if [ -f "$CONF" ] && grep -Eq '^[[:space:]]*auto_props_sync[[:space:]]*=[[:space
   "$BIN" --state-dir "$STATE_DIR" props sync --apply >/dev/null 2>&1
 fi
 
+# 3. Optional safe kernel hardening (opt-in via flyksu.conf)
+if [ -f "$CONF" ] && grep -Eq '^[[:space:]]*auto_kernel_harden[[:space:]]*=[[:space:]]*(true|1)[[:space:]]*$' "$CONF"; then
+  "$BIN" --state-dir "$STATE_DIR" harden --apply >/dev/null 2>&1
+fi
+
 exit 0

@@ -17,6 +17,7 @@
       tab_overlay: "Overlay",
       tab_settings: "Settings",
       diag_score: "Diagnostics Score",
+      harden_now: "Harden",
       copy_json: "Copy JSON",
       props_title: "Property Consistency",
       dry_run: "Dry-Run",
@@ -32,6 +33,7 @@
       config_title: "Configuration",
       save: "Save",
       cfg_auto_props: "Auto Props Sync on boot",
+      cfg_auto_harden: "Auto Kernel Hardening on boot",
       cfg_interval: "Service AVC Interval (sec, 30-86400)",
       cfg_max_boot: "Max Boot Failures (1-10)",
       cfg_rescue_mode: "Rescue Mode",
@@ -57,7 +59,9 @@
       guard_wave_label: "wave",
       guard_mode_label: "mode",
       guard_rescues_label: "rescues",
-      last_avc_label: "Last AVC count",
+      last_avc_label: "Last AVC",
+      delta_label: "delta",
+      total_label: "total",
       threshold_label: "threshold",
       protected_label: "Protected modules",
       rescue_disabled_label: "Rescue-disabled",
@@ -91,6 +95,8 @@
       toast_refreshed: "Refreshed",
       toast_snapshot_ok: "Snapshot updated",
       toast_preview_ok: "Dry-run updated",
+      toast_hardened: "Hardening applied",
+      toast_harden_ok: "Already hardened",
       // Severity & state badges
       sev_PASS: "PASS",
       sev_LOW: "LOW",
@@ -158,6 +164,10 @@
       audit_hint_props_fp_clean: "Keep bootimage and system fingerprints aligned to release-keys.",
       audit_title_props_fp_leaked: "{n} partition fingerprint(s) expose recovery/debug tags",
       audit_hint_props_fp_leaked: "Open the Props tab and tap Sync Now (safe mode) to align leaked fingerprints without touching stock OEM props.",
+      audit_title_adb_active: "USB Debugging (adbd) is active",
+      audit_hint_adb_active: "Disable USB Debugging in Developer Options when not actively debugging.",
+      audit_title_adb_inactive: "USB Debugging (adbd) is off",
+      audit_hint_adb_inactive: "Keep USB Debugging disabled during daily use.",
       audit_title_cmdline_restricted: "/proc/cmdline is restricted from non-root apps",
       audit_hint_cmdline_restricted: "Non-root apps cannot read /proc/cmdline directly.",
       audit_title_cmdline_unlocked_susfs: "Bootloader state visible to root in /proc/cmdline",
@@ -204,6 +214,7 @@
       tab_overlay: "Overlay",
       tab_settings: "Pengaturan",
       diag_score: "Skor Diagnostik",
+      harden_now: "Hardening",
       copy_json: "Salin JSON",
       props_title: "Konsistensi Properti",
       dry_run: "Simulasi",
@@ -219,6 +230,7 @@
       config_title: "Konfigurasi",
       save: "Simpan",
       cfg_auto_props: "Sinkron Properti Otomatis saat Boot",
+      cfg_auto_harden: "Hardening Kernel Otomatis saat Boot",
       cfg_interval: "Interval Cek AVC Servis (dtk, 30-86400)",
       cfg_max_boot: "Batas Gagal Boot (1-10)",
       cfg_rescue_mode: "Mode Penyelamatan",
@@ -244,7 +256,9 @@
       guard_wave_label: "tahap",
       guard_mode_label: "mode",
       guard_rescues_label: "penyelamatan",
-      last_avc_label: "Jumlah AVC terakhir",
+      last_avc_label: "AVC terakhir",
+      delta_label: "delta",
+      total_label: "total",
       threshold_label: "ambang",
       protected_label: "Modul terlindungi",
       rescue_disabled_label: "Dinonaktifkan oleh Rescue",
@@ -278,6 +292,8 @@
       toast_refreshed: "Data diperbarui",
       toast_snapshot_ok: "Snapshot diperbarui",
       toast_preview_ok: "Simulasi diperbarui",
+      toast_hardened: "Hardening diterapkan",
+      toast_harden_ok: "Sudah ter-hardening",
       // Severity & state badges
       sev_PASS: "AMAN",
       sev_LOW: "RENDAH",
@@ -345,6 +361,10 @@
       audit_hint_props_fp_clean: "Pertahankan fingerprint bootimage dan sistem tetap bertipe release-keys.",
       audit_title_props_fp_leaked: "{n} fingerprint partisi mengekspos tag recovery/debug",
       audit_hint_props_fp_leaked: "Buka tab Properti lalu tekan Sinkronkan (mode aman) untuk memperbaiki fingerprint yang bocor tanpa mengubah properti bawaan OEM.",
+      audit_title_adb_active: "USB Debugging (adbd) sedang aktif",
+      audit_hint_adb_active: "Nonaktifkan USB Debugging di Opsi Pengembang jika sedang tidak dipakai debugging.",
+      audit_title_adb_inactive: "USB Debugging (adbd) nonaktif",
+      audit_hint_adb_inactive: "Pertahankan USB Debugging nonaktif saat pemakaian harian.",
       audit_title_cmdline_restricted: "/proc/cmdline dibatasi dari aplikasi non-root",
       audit_hint_cmdline_restricted: "Aplikasi non-root tidak dapat membaca /proc/cmdline secara langsung.",
       audit_title_cmdline_unlocked_susfs: "Status bootloader terlihat oleh root di /proc/cmdline",
@@ -391,6 +411,7 @@
       tab_overlay: "挂载",
       tab_settings: "设置",
       diag_score: "诊断评分",
+      harden_now: "一键加固",
       copy_json: "复制 JSON",
       props_title: "属性一致性",
       dry_run: "预览",
@@ -406,6 +427,7 @@
       config_title: "参数配置",
       save: "保存",
       cfg_auto_props: "开机自动同步属性",
+      cfg_auto_harden: "开机自动内核加固",
       cfg_interval: "后台 AVC 检测间隔 (秒, 30-86400)",
       cfg_max_boot: "最大开机失败次数 (1-10)",
       cfg_rescue_mode: "救砖模式",
@@ -431,7 +453,9 @@
       guard_wave_label: "阶段",
       guard_mode_label: "模式",
       guard_rescues_label: "已触发救砖",
-      last_avc_label: "上次 AVC 数量",
+      last_avc_label: "上次 AVC",
+      delta_label: "增量",
+      total_label: "累计",
       threshold_label: "阈值",
       protected_label: "受保护模块",
       rescue_disabled_label: "救砖已禁用",
@@ -465,6 +489,8 @@
       toast_refreshed: "数据已刷新",
       toast_snapshot_ok: "快照已更新",
       toast_preview_ok: "预览已更新",
+      toast_hardened: "已应用内核加固",
+      toast_harden_ok: "已处于加固状态",
       // Severity & state badges
       sev_PASS: "通过",
       sev_LOW: "低",
@@ -532,6 +558,10 @@
       audit_hint_props_fp_clean: "请保持 bootimage 与系统指纹为 release-keys。",
       audit_title_props_fp_leaked: "检测到 {n} 项分区指纹暴露了 Recovery/调试标记",
       audit_hint_props_fp_leaked: "请前往属性页点击“立即同步”（安全模式），在不改动原厂 OEM 属性的前提下修复泄漏指纹。",
+      audit_title_adb_active: "USB 调试 (adbd) 已开启",
+      audit_hint_adb_active: "非调试使用时建议在开发者选项中关闭 USB 调试。",
+      audit_title_adb_inactive: "USB 调试 (adbd) 已关闭",
+      audit_hint_adb_inactive: "日常使用建议保持 USB 调试关闭。",
       audit_title_cmdline_restricted: "/proc/cmdline 已限制非 root 应用读取",
       audit_hint_cmdline_restricted: "非 root 应用无法直接读取 /proc/cmdline。",
       audit_title_cmdline_unlocked_susfs: "root 上下文可见 /proc/cmdline 中的 Bootloader 状态",
@@ -759,7 +789,7 @@
     el.innerHTML = `
       <div class="card">
         <div class="title">${esc(t("protection_state"))}</div>
-        <div class="muted">${esc(t("last_avc_label"))}: ${esc(data.last_avc_count)} (${esc(t("threshold_label"))} ${esc(data.avc_threshold)})</div>
+        <div class="muted">${esc(t("last_avc_label"))}: ${esc(t("delta_label"))}=${esc(data.last_avc_delta ?? 0)} (${esc(t("total_label"))}=${esc(data.last_avc_count)}, ${esc(t("threshold_label"))}=${esc(data.avc_threshold)})</div>
         <div class="muted">${esc(t("protected_label"))}: <code>${esc((data.protected_modules || []).join(", "))}</code></div>
         <div class="muted">${esc(t("rescue_disabled_label"))}: <code>${esc((data.rescue_disabled || []).join(", ") || t("none"))}</code></div>
       </div>
@@ -814,6 +844,7 @@
   async function loadSettings() {
     const cfg = await runFlyJson("config get");
     document.getElementById("cfgAutoProps").value = String(cfg.auto_props_sync);
+    document.getElementById("cfgAutoHarden").value = String(Boolean(cfg.auto_kernel_harden));
     document.getElementById("cfgInterval").value = cfg.service_avc_interval;
     document.getElementById("cfgMaxBoot").value = cfg.max_boot_failures;
     document.getElementById("cfgRescueMode").value = cfg.rescue_mode;
@@ -831,6 +862,7 @@
     }
     const pairs = [
       ["auto_props_sync", document.getElementById("cfgAutoProps").value],
+      ["auto_kernel_harden", document.getElementById("cfgAutoHarden").value],
       ["service_avc_interval", document.getElementById("cfgInterval").value],
       ["max_boot_failures", document.getElementById("cfgMaxBoot").value],
       ["rescue_mode", document.getElementById("cfgRescueMode").value],
@@ -903,6 +935,14 @@
   });
 
   document.getElementById("refreshBtn").addEventListener("click", () => refreshActive(true));
+  document.getElementById("hardenBtn").addEventListener("click", async () => {
+    try {
+      const res = await runFlyJson("harden --apply");
+      if (res.applied_count > 0) toast(`${t("toast_hardened")} (${res.applied_count})`);
+      else toast(t("toast_harden_ok"));
+      await loadAudit();
+    } catch (e) { toast(e.message); }
+  });
   document.getElementById("copyAuditBtn").addEventListener("click", async () => {
     if (!lastAuditJson) return;
     try {

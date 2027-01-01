@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# Runs at late_start service; single-instance periodic AVC & boot-ok guard.
+# Runs at late_start service; single-instance periodic AVC & fallback boot-ok guard.
 MODDIR="${0%/*}"
 BIN="$MODDIR/bin/flyksu"
 STATE_DIR="/data/adb/flyksu"
@@ -24,8 +24,14 @@ fi
     sleep 2
     i=$((i + 1))
   done
+
+  # Give boot-completed.sh a short head start; only run fallback boot-ok if counter is still non-zero.
+  sleep 5
   if [ "$(getprop sys.boot_completed)" = "1" ]; then
-    "$BIN" --state-dir "$STATE_DIR" guard boot-ok >/dev/null 2>&1
+    BC="$(grep -E '^boot_count=' "$STATE_DIR/guard.state" 2>/dev/null | cut -d= -f2 | tr -dc '0-9')"
+    if [ -z "$BC" ] || [ "$BC" != "0" ]; then
+      "$BIN" --state-dir "$STATE_DIR" guard boot-ok >/dev/null 2>&1
+    fi
   fi
 
   while [ -x "$BIN" ] && [ ! -f "$MODDIR/disable" ]; do

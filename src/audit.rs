@@ -246,6 +246,18 @@ pub fn scan_props_quick(props: &BTreeMap<String, String>) -> Vec<String> {
     bad
 }
 
+pub fn is_adbd_active(props: &BTreeMap<String, String>) -> Option<String> {
+    if props.get("init.svc.adbd").map(String::as_str) == Some("running") {
+        return Some("init.svc.adbd=running".into());
+    }
+    if let Some(usb) = props.get("sys.usb.state") {
+        if usb.split(',').any(|tok| tok.trim() == "adb") {
+            return Some(format!("sys.usb.state={usb}"));
+        }
+    }
+    None
+}
+
 pub fn scan_tmp_artifact_names<I, S>(names: I) -> Vec<String>
 where
     I: IntoIterator<Item = S>,
@@ -554,6 +566,26 @@ pub fn run_audit() -> AuditReport {
         });
     }
 
+    if let Some(adb_detail) = is_adbd_active(&props) {
+        findings.push(Finding {
+            id: "adb_active".into(),
+            category: "props".into(),
+            severity: Severity::Low,
+            title: "USB Debugging (adbd) is active".into(),
+            detail: adb_detail,
+            hint: "Disable USB Debugging in Developer Options when not actively debugging.".into(),
+        });
+    } else if !props.is_empty() {
+        findings.push(Finding {
+            id: "adb_inactive".into(),
+            category: "props".into(),
+            severity: Severity::Pass,
+            title: "USB Debugging (adbd) is off".into(),
+            detail: "init.svc.adbd is stopped".into(),
+            hint: "Keep USB Debugging disabled during daily use.".into(),
+        });
+    }
+
     // 7. Kernel hardening & cmdline check (permission-aware for 0440 /proc/cmdline)
     if let Some(cmdline) = read_trimmed("/proc/cmdline") {
         let bad_cmd = scan_cmdline_text(&cmdline);
@@ -757,5 +789,16 @@ overlay /vendor overlay ro 0 0\n";
     fn detects_stray_tmp_artifacts() {
         let hits = scan_tmp_artifact_names(["normal.log", "frida-server-16", "ksud", "my_note.txt"]);
         assert_eq!(hits, vec!["frida-server-16", "ksud"]);
+    }
+
+    #[test]
+    fn detects_active_adbd() {
+        let mut p = BTreeMap::new();
+        assert!(is_adbd_active(&p).is_none());
+        p.insert("sys.usb.state".into(), "mtp,adb".into());
+        assert!(is_adbd_active(&p).is_some());
+        p.clear();
+        p.insert("init.svc.adbd".into(), "running".into());
+        assert_eq!(is_adbd_active(&p).as_deref(), Some("init.svc.adbd=running"));
     }
 }

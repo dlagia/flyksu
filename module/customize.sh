@@ -47,6 +47,7 @@ if [ ! -f "$STATE_DIR/flyksu.conf" ]; then
   cat <<'EOF' > "$STATE_DIR/flyksu.conf"
 # FlyKSU runtime toggles
 auto_props_sync=false
+auto_kernel_harden=false
 service_avc_interval=120
 EOF
   chmod 0600 "$STATE_DIR/flyksu.conf"

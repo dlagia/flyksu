@@ -1,6 +1,7 @@
 mod audit;
 mod config;
 mod guard;
+mod harden;
 mod json;
 mod overlay;
 mod props;
@@ -44,6 +45,7 @@ COMMANDS:
   overlay <subcmd>        Selective per-module mount & conflict manager
                           Subcmds: list | plan | toggle <id> --skip-mount|--mount | profile <list|save|apply> [name]
   config <get|set>        Read or update validated FlyKSU settings (flyksu.conf / guard.conf)
+  harden [--apply]        Check or apply safe kernel hardening (dmesg_restrict, kptr_restrict, /data/adb 0700)
   logs [opts]             Read bounded recent log entries (--source guard|watch --tail N)"
     );
 }
@@ -161,6 +163,7 @@ fn run() -> Result<(), String> {
         "guard" => guard::handle_guard(&cfg, rest),
         "overlay" => overlay::handle_overlay(&cfg, rest),
         "config" => config::handle_config(&cfg, rest),
+        "harden" => harden::handle_harden(&cfg, rest),
         "logs" => config::handle_logs(&cfg, rest),
         other => Err(format!("unknown command '{other}' (run `flyksu --help`)")),
     }

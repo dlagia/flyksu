@@ -39,6 +39,7 @@
           <div id="auditScore" class="score-num">--</div>
         </div>
         <div class="btn-group">
+          <button id="hardenBtn" class="btn warn" data-i18n="harden_now">Harden</button>
           <button id="copyAuditBtn" class="btn" data-i18n="copy_json">Copy JSON</button>
           <div id="auditGrade" class="grade-badge">-</div>
         </div>
@@ -112,6 +113,13 @@
           <label class="field">
             <span data-i18n="cfg_auto_props">Auto Props Sync on boot</span>
             <select id="cfgAutoProps">
+              <option value="false" data-i18n="opt_off">false</option>
+              <option value="true" data-i18n="opt_on">true</option>
+            </select>
+          </label>
+          <label class="field">
+            <span data-i18n="cfg_auto_harden">Auto Kernel Hardening on boot</span>
+            <select id="cfgAutoHarden">
               <option value="false" data-i18n="opt_off">false</option>
               <option value="true" data-i18n="opt_on">true</option>
             </select>

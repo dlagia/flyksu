@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.3.0
+- Added `flyksu harden [--apply]` command, 1-tap WebUI Harden button, and opt-in `auto_kernel_harden` boot setting (`dmesg_restrict=1`, `kptr_restrict=2`, `/data/adb` `0700`).
+- Added USB Debugging (`adbd`) state check to `audit` (`adb_active` / `adb_inactive`) with EN/ID/ZH localization.
+- Updated Guard WebUI tab to display both per-interval `avc_delta` and total AVC count alongside threshold.
+- Updated `service.sh` fallback `boot-ok` to run only if `boot_count` is still non-zero after `boot-completed.sh`, eliminating redundant double boot-ok writes.
+
 ## v1.2.0
 - Restored default `SIGPIPE` handling so piping `flyksu` output (e.g. `| head`) exits cleanly without Rust `Broken pipe` panic/tombstone aborts.
 - Switched `guard avc-check` spike detection to per-interval AVC delta (`avc_delta`) with ring-buffer wrap handling instead of cumulative uptime count.
