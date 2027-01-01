@@ -345,7 +345,7 @@
       audit_hint_selinux_hidden: "Wajar untuk proses non-root; jalankan sebagai root untuk pemeriksaan penuh.",
       audit_title_fs_su_clean: "Tidak ada jejak path su/root standar ditemukan",
       audit_hint_fs_su_clean: "Jaga daftar izin root KernelSU tetap minimal.",
-      audit_title_fs_su_ksu_virtual: "Hanya /system/bin/su virtual KernelSU yang terlihat di konteks root",
+      audit_title_fs_su_ksu_virtual: "Hanya /system/bin/su virtual KSU di konteks root",
       audit_hint_fs_su_ksu_virtual: "Jaga daftar izin root KernelSU tetap minimal agar hanya aplikasi tepercaya yang mendapat akses root.",
       audit_title_fs_su_exposed: "{n} jejak path root terlihat",
       audit_hint_fs_su_exposed: "Hapus binary sisa di /data/local/tmp dan hindari symlink su lama.",
@@ -355,7 +355,7 @@
       audit_hint_data_adb_perms: "Mode 0700 mencegah aplikasi tanpa hak akses membaca direktori ini.",
       audit_title_env_clean: "Variabel environment bersih",
       audit_hint_env_clean: "Hindari mengekspor LD_PRELOAD atau /data/adb pada skrip init global.",
-      audit_title_env_ksu_root: "Penanda environment root shell wajar untuk shell KernelSU",
+      audit_title_env_ksu_root: "Environment root shell KernelSU normal",
       audit_hint_env_ksu_root: "Normal di dalam root shell; tidak ada LD_PRELOAD terdeteksi.",
       audit_title_env_leaked: "{n} penanda environment terdeteksi",
       audit_hint_env_leaked: "Hindari mengekspor LD_PRELOAD atau /data/adb pada skrip init global.",
@@ -724,7 +724,9 @@
     document.getElementById("subtitle").textContent =
       `${t("kernel_label")} ${data.kernel} | ${data.issues} ${t("issues_unit")} · ${formatNowTime()}`;
     document.getElementById("auditScore").textContent = `${data.score}/100`;
-    document.getElementById("auditGrade").textContent = data.grade;
+    const gradeEl = document.getElementById("auditGrade");
+    gradeEl.textContent = data.grade;
+    gradeEl.className = `grade-badge grade-${/^[A-F]$/.test(data.grade) ? data.grade : "C"}`;
     const list = document.getElementById("auditList");
     list.innerHTML = data.findings.map((f) => {
       const title = localizeFindingTitle(f);
@@ -733,12 +735,12 @@
       const sevLabel = tOpt(`sev_${f.severity}`, f.severity);
       return `
         <div class="card">
-          <div class="row-between">
-            <strong>${esc(title)}</strong>
+          <div class="card-head">
+            <div class="card-title">${esc(title)}</div>
             <span class="badge ${esc(f.severity)}">${esc(sevLabel)}</span>
           </div>
-          <div class="muted">${esc(cat)} &middot; <code>${esc(f.detail)}</code></div>
-          ${f.severity !== "PASS" ? `<div class="muted">${esc(t("hint_label"))}: ${esc(hint)}</div>` : ""}
+          <div class="detail-box"><span class="cat-pill">${esc(cat)}</span><code>${esc(f.detail)}</code></div>
+          ${f.severity !== "PASS" ? `<div class="hint-box"><strong>${esc(t("hint_label"))}:</strong> ${esc(hint)}</div>` : ""}
         </div>
       `;
     }).join("");
@@ -760,13 +762,15 @@
         const reason = m.reason_id ? tOpt(`prop_reason_${m.reason_id}`, m.reason) : m.reason;
         return `
           <div class="card">
-            <div class="row-between">
-              <code>${esc(m.key)}</code>
+            <div class="card-head">
+              <div class="card-title"><code>${esc(m.key)}</code></div>
               <span class="badge ${sev === "HIGH" ? "HIGH" : "LOW"}">${esc(sevLabel)} &middot; ${esc(grpLabel)}</span>
             </div>
-            <div class="muted">${esc(t("current_label"))}: <code>${esc(m.current)}</code></div>
-            <div class="muted">${esc(t("expected_label"))}: <code>${esc(m.expected)}</code></div>
-            <div class="muted">${esc(reason)}</div>
+            <div class="detail-box">
+              <div>${esc(t("current_label"))}: <code>${esc(m.current)}</code></div>
+              <div>${esc(t("expected_label"))}: <code>${esc(m.expected)}</code></div>
+            </div>
+            <div class="hint-box">${esc(reason)}</div>
           </div>
         `;
       }).join("");
@@ -788,8 +792,8 @@
     let html = `<div class="card"><div class="title">${esc(t("tracepoints_title"))}</div><div class="muted"><code>${esc(tp)}</code></div></div>`;
     if (data.avc_top && data.avc_top.length) {
       html += data.avc_top.map((item) => `
-        <div class="card row-between">
-          <code>${esc(item.signature)}</code>
+        <div class="card card-head">
+          <div class="card-title"><code>${esc(item.signature)}</code></div>
           <span class="badge HIGH">${esc(item.count)}x</span>
         </div>
       `).join("");
@@ -807,9 +811,11 @@
     el.innerHTML = `
       <div class="card">
         <div class="title">${esc(t("protection_state"))}</div>
-        <div class="muted">${esc(t("last_avc_label"))}: ${esc(t("delta_label"))}=${esc(data.last_avc_delta ?? 0)} (${esc(t("total_label"))}=${esc(data.last_avc_count)}, ${esc(t("threshold_label"))}=${esc(data.avc_threshold)})</div>
-        <div class="muted">${esc(t("protected_label"))}: <code>${esc((data.protected_modules || []).join(", "))}</code></div>
-        <div class="muted">${esc(t("rescue_disabled_label"))}: <code>${esc((data.rescue_disabled || []).join(", ") || t("none"))}</code></div>
+        <div class="detail-box">
+          <div class="kv-line">${esc(t("last_avc_label"))}: ${esc(t("delta_label"))}=${esc(data.last_avc_delta ?? 0)} (${esc(t("total_label"))}=${esc(data.last_avc_count)}, ${esc(t("threshold_label"))}=${esc(data.avc_threshold)})</div>
+          <div class="kv-line">${esc(t("protected_label"))}: <code>${esc((data.protected_modules || []).join(", "))}</code></div>
+          <div class="kv-line">${esc(t("rescue_disabled_label"))}: <code>${esc((data.rescue_disabled || []).join(", ") || t("none"))}</code></div>
+        </div>
       </div>
     `;
   }
@@ -821,8 +827,11 @@
     const cbox = document.getElementById("conflictBox");
     cbox.innerHTML = (data.conflicts || []).map((c) => `
       <div class="card">
-        <div class="row-between"><strong>${esc(t("mount_conflict"))}</strong><span class="badge CRITICAL">${esc(t("overlap"))}</span></div>
-        <div class="muted"><code>${esc(c.path)}</code> &larr; ${esc(c.modules.join(", "))}</div>
+        <div class="card-head">
+          <div class="card-title">${esc(t("mount_conflict"))}</div>
+          <span class="badge CRITICAL">${esc(t("overlap"))}</span>
+        </div>
+        <div class="detail-box"><code>${esc(c.path)}</code> &larr; ${esc(c.modules.join(", "))}</div>
       </div>
     `).join("");
 
@@ -833,12 +842,15 @@
       const btnLabel = m.skip_mount ? t("enable_mount") : t("skip_mount");
       const stateLabel = localizeState(m.state);
       return `
-        <div class="card row-between">
-          <div>
-            <strong>${esc(m.name)}</strong> <span class="badge ${esc(m.state)}">${esc(stateLabel)}</span>
+        <div class="card mod-row">
+          <div class="mod-info">
+            <div class="mod-title-line">
+              <strong>${esc(m.name)}</strong>
+              <span class="badge ${esc(m.state)}">${esc(stateLabel)}</span>
+            </div>
             <div class="muted"><code>${esc(m.id)}</code> &middot; ${esc(m.file_count)} ${esc(t("files_unit"))} &middot; [${esc((m.partitions || []).join(", "))}]</div>
           </div>
-          ${canToggle ? `<button class="btn toggle-mod" data-id="${esc(m.id)}" data-flag="${nextFlag}">${esc(btnLabel)}</button>` : ""}
+          ${canToggle ? `<button class="btn compact toggle-mod" data-id="${esc(m.id)}" data-flag="${nextFlag}">${esc(btnLabel)}</button>` : ""}
         </div>
       `;
     }).join("");

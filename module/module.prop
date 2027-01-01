@@ -1,7 +1,7 @@
 id=flyksu
 name=FlyKSU Guard & Diagnostics
-version=v1.4.0
-versionCode=140
+version=v1.4.1
+versionCode=141
 author=dlagia
 description=Pure-Rust KernelSU suite: system diagnostics auditor, prop consistency checker, 4.14-safe mount/AVC/tracefs monitor, smart bootloop guard, and selective overlay manager with WebUI.
 updateJson=https://raw.githubusercontent.com/dlagia/flyksu/main/update.json

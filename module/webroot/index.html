@@ -8,11 +8,11 @@
 </head>
 <body>
   <header class="topbar">
-    <div>
+    <div class="topbar-brand">
       <h1>FlyKSU</h1>
-      <p id="subtitle" class="muted" data-i18n="loading">Loading status...</p>
+      <p id="subtitle" class="muted ellipsis" data-i18n="loading">Loading status...</p>
     </div>
-    <div class="btn-group">
+    <div class="topbar-actions">
       <select id="langSelect" class="lang-select" aria-label="Language">
         <option value="en">EN</option>
         <option value="id">ID</option>
@@ -34,26 +34,26 @@
   <main>
     <section id="panel-audit" class="panel active">
       <div class="card score-card">
-        <div>
-          <div class="muted" data-i18n="diag_score">Diagnostics Score</div>
-          <div id="auditScore" class="score-num">--</div>
+        <div class="score-top">
+          <div>
+            <div class="muted" data-i18n="diag_score">Diagnostics Score</div>
+            <div id="auditScore" class="score-num">--</div>
+          </div>
+          <div id="auditGrade" class="grade-badge">-</div>
         </div>
-        <div class="btn-group">
+        <div class="action-row">
           <button id="hardenBtn" class="btn warn" data-i18n="harden_now">Harden</button>
           <button id="copyAuditBtn" class="btn" data-i18n="copy_json">Copy JSON</button>
-          <div id="auditGrade" class="grade-badge">-</div>
         </div>
       </div>
       <div id="auditList" class="stack"></div>
     </section>
 
     <section id="panel-props" class="panel">
-      <div class="card row-between">
-        <div>
-          <div class="title" data-i18n="props_title">Property Consistency</div>
-          <div id="propsMeta" class="muted">--</div>
-        </div>
-        <div class="btn-group">
+      <div class="card section-card">
+        <div class="title" data-i18n="props_title">Property Consistency</div>
+        <div id="propsMeta" class="muted">--</div>
+        <div class="action-row">
           <button id="propsPreviewBtn" class="btn" data-i18n="dry_run">Dry-Run</button>
           <button id="propsSyncBtn" class="btn warn" data-i18n="sync_now">Sync Now</button>
         </div>
@@ -62,39 +62,33 @@
     </section>
 
     <section id="panel-watch" class="panel">
-      <div class="card row-between">
-        <div>
-          <div class="title" data-i18n="watch_title">Kernel 4.14 Mount / AVC / Tracefs</div>
-          <div id="watchMeta" class="muted">--</div>
+      <div class="card section-card">
+        <div class="title" data-i18n="watch_title">Kernel 4.14 Mount / AVC / Tracefs</div>
+        <div id="watchMeta" class="muted">--</div>
+        <div class="action-row">
+          <button id="watchSnapBtn" class="btn primary" data-i18n="snapshot">Snapshot</button>
         </div>
-        <button id="watchSnapBtn" class="btn primary" data-i18n="snapshot">Snapshot</button>
       </div>
       <div id="watchList" class="stack"></div>
     </section>
 
     <section id="panel-guard" class="panel">
-      <div class="card">
-        <div class="row-between">
-          <div>
-            <div class="title" data-i18n="guard_title">Bootloop &amp; AVC Guard</div>
-            <div id="guardMeta" class="muted">--</div>
-          </div>
-          <div class="btn-group">
-            <button id="guardResetBtn" class="btn" data-i18n="reset_counter">Reset Counter</button>
-            <button id="guardRecoverBtn" class="btn primary" data-i18n="recover_modules">Recover Modules</button>
-          </div>
+      <div class="card section-card">
+        <div class="title" data-i18n="guard_title">Bootloop &amp; AVC Guard</div>
+        <div id="guardMeta" class="muted">--</div>
+        <div class="action-row">
+          <button id="guardResetBtn" class="btn" data-i18n="reset_counter">Reset Counter</button>
+          <button id="guardRecoverBtn" class="btn primary" data-i18n="recover_modules">Recover Modules</button>
         </div>
       </div>
       <div id="guardDetails" class="stack"></div>
     </section>
 
     <section id="panel-overlay" class="panel">
-      <div class="card row-between">
-        <div>
-          <div class="title" data-i18n="overlay_title">Selective Overlay &amp; Conflicts</div>
-          <div id="overlayMeta" class="muted">--</div>
-        </div>
-        <div class="btn-group">
+      <div class="card section-card">
+        <div class="title" data-i18n="overlay_title">Selective Overlay &amp; Conflicts</div>
+        <div id="overlayMeta" class="muted">--</div>
+        <div class="action-row">
           <button id="profileStealthBtn" class="btn warn" data-i18n="minimal_profile">Minimal Profile</button>
           <button id="profileFullBtn" class="btn" data-i18n="full_profile">Full Profile</button>
         </div>
@@ -105,9 +99,9 @@
 
     <section id="panel-settings" class="panel">
       <div class="card">
-        <div class="row-between">
+        <div class="card-head">
           <div class="title" data-i18n="config_title">Configuration</div>
-          <button id="saveCfgBtn" class="btn primary" data-i18n="save">Save</button>
+          <button id="saveCfgBtn" class="btn primary compact" data-i18n="save">Save</button>
         </div>
         <div class="form-grid">
           <label class="field">
@@ -158,12 +152,10 @@
       </div>
 
       <div class="card">
-        <div class="row-between">
-          <div class="title" data-i18n="logs_title">Recent Logs</div>
-          <div class="btn-group">
-            <button id="logGuardBtn" class="btn" data-i18n="guard_log">Guard Log</button>
-            <button id="logWatchBtn" class="btn" data-i18n="watch_log">Watch Log</button>
-          </div>
+        <div class="title" data-i18n="logs_title">Recent Logs</div>
+        <div class="action-row">
+          <button id="logGuardBtn" class="btn" data-i18n="guard_log">Guard Log</button>
+          <button id="logWatchBtn" class="btn" data-i18n="watch_log">Watch Log</button>
         </div>
         <pre id="logView" class="log-box" data-i18n="select_log">Select a log source...</pre>
       </div>

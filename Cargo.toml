@@ -1,6 +1,6 @@
 [package]
 name = "flyksu"
-version = "1.4.0"
+version = "1.4.1"
 edition = "2021"
 description = "All-in-one Rust KernelSU stealth auditor, prop consistency checker, 4.14-safe trace/AVC watcher, bootloop guard, and overlay manager"
 license = "GPL-3.0-or-later"

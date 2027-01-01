@@ -22,7 +22,7 @@ An all-in-one KernelSU module written 100% in **Pure Rust (`std`, zero external 
 ## Installation, Upgrade & Uninstall
 
 ### Fresh Install
-1. Download `flyksu-v1.4.0-arm64.zip` from [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest).
+1. Download `flyksu-v1.4.1-arm64.zip` from [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest).
 2. Flash the zip in KernelSU Manager.
 3. Reboot once.
 
@@ -241,7 +241,7 @@ chmod +x build.sh
 ./build.sh
 ```
 
-Outputs `dist/flyksu-v1.4.0-arm64.zip` and `dist/flyksu-v1.4.0-arm64.zip.sha256`.
+Outputs `dist/flyksu-v1.4.1-arm64.zip` and `dist/flyksu-v1.4.1-arm64.zip.sha256`.
 
 ## License
 

@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.4.1
+- Redesigned mobile portrait WebUI layout to prevent awkward badge/button wrapping across EN/ID/ZH: non-wrapping `.card-head` pins severity badges to top-right, two-row `.score-card` separates Score/Grade from full-width action buttons, topbar keeps actions on a single line with ellipsis subtitle, and added color-coded Grade badges (`A`–`F`) plus inset detail boxes.
+
 ## v1.4.0
 - Added 16KB ELF page-size alignment (`-z max-page-size=16384`) for full Android 15/16+ 16KB page-size kernel compatibility.
 - Added permission-aware `/proc/bootconfig` audit check for Android 12+ / GKI 5.10–6.6+ kernels with EN/ID/ZH WebUI translations.
