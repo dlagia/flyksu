@@ -1,0 +1,4 @@
+/target
+/dist
+/module/bin/flyksu
+*.tmp.*

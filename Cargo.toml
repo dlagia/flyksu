@@ -1,0 +1,17 @@
+[package]
+name = "flyksu"
+version = "1.0.0"
+edition = "2021"
+description = "All-in-one Rust KernelSU stealth auditor, prop consistency checker, 4.14-safe trace/AVC watcher, bootloop guard, and overlay manager"
+license = "GPL-3.0-or-later"
+
+[[bin]]
+name = "flyksu"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -1,0 +1,546 @@
+use std::collections::BTreeMap;
+use std::env;
+use std::fs;
+use std::os::unix::fs::MetadataExt;
+use std::path::Path;
+
+use crate::json::{JsonArr, JsonVal};
+use crate::sys::{load_all_props, now_unix, read_trimmed, run_cmd, RuntimeConfig};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Severity {
+    Pass,
+    Low,
+    Medium,
+    High,
+    Critical,
+}
+
+impl Severity {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Severity::Pass => "PASS",
+            Severity::Low => "LOW",
+            Severity::Medium => "MEDIUM",
+            Severity::High => "HIGH",
+            Severity::Critical => "CRITICAL",
+        }
+    }
+
+    pub fn penalty(self) -> u32 {
+        match self {
+            Severity::Pass => 0,
+            Severity::Low => 4,
+            Severity::Medium => 10,
+            Severity::High => 18,
+            Severity::Critical => 25,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Finding {
+    pub id: String,
+    pub category: String,
+    pub severity: Severity,
+    pub title: String,
+    pub detail: String,
+    pub hint: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct AuditReport {
+    pub timestamp: u64,
+    pub kernel: String,
+    pub score: u32,
+    pub grade: &'static str,
+    pub findings: Vec<Finding>,
+}
+
+impl AuditReport {
+    pub fn from_findings(kernel: String, findings: Vec<Finding>) -> Self {
+        let total_penalty: u32 = findings.iter().map(|f| f.severity.penalty()).sum();
+        let score = 100u32.saturating_sub(total_penalty);
+        let grade = match score {
+            90..=100 => "A",
+            75..=89 => "B",
+            60..=74 => "C",
+            40..=59 => "D",
+            _ => "F",
+        };
+        Self {
+            timestamp: now_unix(),
+            kernel,
+            score,
+            grade,
+            findings,
+        }
+    }
+
+    pub fn to_json(&self) -> JsonVal {
+        let mut arr = JsonArr::new();
+        for f in &self.findings {
+            arr.push(
+                JsonVal::obj()
+                    .str("id", &f.id)
+                    .str("category", &f.category)
+                    .str("severity", f.severity.as_str())
+                    .str("title", &f.title)
+                    .str("detail", &f.detail)
+                    .str("hint", &f.hint)
+                    .build(),
+            );
+        }
+        let issues = self
+            .findings
+            .iter()
+            .filter(|f| f.severity != Severity::Pass)
+            .count() as u64;
+        JsonVal::obj()
+            .uint("timestamp", self.timestamp)
+            .str("kernel", &self.kernel)
+            .uint("score", self.score as u64)
+            .str("grade", self.grade)
+            .uint("issues", issues)
+            .field("findings", arr.build())
+            .build()
+    }
+}
+
+impl JsonArr {
+    pub fn new() -> Self {
+        JsonVal::arr()
+    }
+}
+
+pub fn scan_mounts_text(mounts: &str) -> Vec<String> {
+    let mut hits = Vec::new();
+    let suspicious_tokens = [
+        "magisk",
+        "ksu",
+        "apatch",
+        "debug_ramdisk",
+        "/data/adb",
+        "worker/upper",
+        "zygisk",
+    ];
+    let sensitive_targets = ["/system", "/vendor", "/product", "/system_ext", "/odm"];
+
+    for line in mounts.lines() {
+        let lower = line.to_ascii_lowercase();
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        if parts.len() < 3 {
+            continue;
+        }
+        let src = parts[0];
+        let target = parts[1];
+        let fstype = parts[2];
+
+        let token_hit = suspicious_tokens.iter().any(|t| lower.contains(t));
+        let overlay_on_sys = fstype == "overlay"
+            && sensitive_targets
+                .iter()
+                .any(|p| target == *p || target.starts_with(&format!("{p}/")));
+        let tmpfs_on_bin = fstype == "tmpfs"
+            && (target.starts_with("/system/bin") || target.starts_with("/system/xbin"));
+
+        if token_hit || overlay_on_sys || tmpfs_on_bin {
+            hits.push(format!("{fstype} {src} -> {target}"));
+        }
+    }
+    hits
+}
+
+pub fn scan_cmdline_text(cmdline: &str) -> Vec<String> {
+    let mut flags = Vec::new();
+    for token in cmdline.split_whitespace() {
+        if let Some((k, v)) = token.split_once('=') {
+            match k {
+                "androidboot.verifiedbootstate" if v != "green" => {
+                    flags.push(format!("{k}={v}"));
+                }
+                "androidboot.flash.locked" if v != "1" => {
+                    flags.push(format!("{k}={v}"));
+                }
+                "androidboot.vbmeta.device_state" if v != "locked" => {
+                    flags.push(format!("{k}={v}"));
+                }
+                "androidboot.selinux" if v == "permissive" => {
+                    flags.push(format!("{k}={v}"));
+                }
+                _ => {}
+            }
+        }
+    }
+    flags
+}
+
+pub fn scan_props_quick(props: &BTreeMap<String, String>) -> Vec<String> {
+    let expected = [
+        ("ro.debuggable", "0"),
+        ("ro.secure", "1"),
+        ("ro.boot.verifiedbootstate", "green"),
+        ("ro.boot.flash.locked", "1"),
+        ("ro.boot.vbmeta.device_state", "locked"),
+        ("service.adb.root", "0"),
+    ];
+    let mut bad = Vec::new();
+    for (k, want) in expected {
+        if let Some(val) = props.get(k) {
+            if !val.is_empty() && val != want {
+                bad.push(format!("{k}={val} (want {want})"));
+            }
+        }
+    }
+    bad
+}
+
+pub fn detect_susfs(kernel: &str) -> Option<String> {
+    if kernel.to_ascii_lowercase().contains("susfs") {
+        return Some(format!("kernel={kernel}"));
+    }
+    let markers = [
+        "/data/adb/ksu/bin/ksu_susfs",
+        "/data/adb/modules/susfs4ksu",
+        "/data/adb/susfs4ksu",
+    ];
+    for m in markers {
+        if Path::new(m).exists() {
+            return Some(format!("marker={m}"));
+        }
+    }
+    None
+}
+
+pub fn run_audit() -> AuditReport {
+    let mut findings = Vec::new();
+    let kernel = read_trimmed("/proc/sys/kernel/osrelease")
+        .or_else(|| {
+            run_cmd("uname", &["-r"])
+                .ok()
+                .filter(|(c, out, _)| *c == 0 && !out.trim().is_empty())
+                .map(|(_, out, _)| out.trim().to_string())
+        })
+        .unwrap_or_else(|| "unknown".into());
+
+    let susfs = detect_susfs(&kernel);
+    if let Some(ref info) = susfs {
+        findings.push(Finding {
+            id: "susfs_detected".into(),
+            category: "kernel".into(),
+            severity: Severity::Pass,
+            title: "SUSFS kernel stealth layer detected".into(),
+            detail: info.clone(),
+            hint: "Kernel-level SUSFS assists hiding mounts/maps from non-root apps.".into(),
+        });
+    }
+
+    // 1. Mount surface check
+    match fs::read_to_string("/proc/mounts") {
+        Ok(mounts) => {
+            let hits = scan_mounts_text(&mounts);
+            if hits.is_empty() {
+                findings.push(Finding {
+                    id: "mounts_clean".into(),
+                    category: "mounts".into(),
+                    severity: Severity::Pass,
+                    title: "Mount table looks clean".into(),
+                    detail: "No suspicious overlay/root mount signatures in /proc/mounts".into(),
+                    hint: "Keep KSU umount-by-default enabled for non-root apps.".into(),
+                });
+            } else {
+                let sev = if susfs.is_some() {
+                    Severity::Low
+                } else if hits.len() >= 4 {
+                    Severity::High
+                } else {
+                    Severity::Medium
+                };
+                let preview = hits.iter().take(5).cloned().collect::<Vec<_>>().join("; ");
+                let hint = if susfs.is_some() {
+                    "Visible in root namespace; verify SUSFS mount-hide covers non-root apps and minimize overlays via `flyksu overlay list`."
+                } else {
+                    "Use `flyksu overlay list` to inspect noisy modules and enable skip_mount where unneeded."
+                };
+                findings.push(Finding {
+                    id: "mounts_exposed".into(),
+                    category: "mounts".into(),
+                    severity: sev,
+                    title: format!("{} suspicious mount entries detected", hits.len()),
+                    detail: preview,
+                    hint: hint.into(),
+                });
+            }
+        }
+        Err(e) => {
+            findings.push(Finding {
+                id: "mounts_unreadable".into(),
+                category: "mounts".into(),
+                severity: Severity::Low,
+                title: "Unable to inspect /proc/mounts".into(),
+                detail: e.to_string(),
+                hint: "Run as root via KernelSU shell or WebUI.".into(),
+            });
+        }
+    }
+
+    // 2. SELinux enforce & context check
+    match read_trimmed("/sys/fs/selinux/enforce") {
+        Some(v) if v == "1" => {
+            findings.push(Finding {
+                id: "selinux_enforcing".into(),
+                category: "selinux".into(),
+                severity: Severity::Pass,
+                title: "SELinux is Enforcing".into(),
+                detail: format!(
+                    "context={}",
+                    read_trimmed("/proc/self/attr/current").unwrap_or_else(|| "unknown".into())
+                ),
+                hint: "Maintain Enforcing mode; avoid global setenforce 0.".into(),
+            });
+        }
+        Some(v) => {
+            findings.push(Finding {
+                id: "selinux_permissive".into(),
+                category: "selinux".into(),
+                severity: Severity::Critical,
+                title: "SELinux is Permissive".into(),
+                detail: format!("/sys/fs/selinux/enforce={v}"),
+                hint: "Switch SELinux back to Enforcing and fix module sepolicy rules instead.".into(),
+            });
+        }
+        None => {
+            findings.push(Finding {
+                id: "selinux_hidden".into(),
+                category: "selinux".into(),
+                severity: Severity::Pass,
+                title: "SELinux enforce node restricted".into(),
+                detail: "/sys/fs/selinux/enforce unreadable in current context".into(),
+                hint: "Expected for unprivileged processes; run as root for full check.".into(),
+            });
+        }
+    }
+
+    // 3. Filesystem root binary / path traces
+    let su_paths = [
+        "/su",
+        "/sbin/su",
+        "/system/bin/su",
+        "/system/xbin/su",
+        "/vendor/bin/su",
+        "/data/local/tmp/ksud",
+        "/dev/.magisk",
+    ];
+    let found_paths: Vec<String> = su_paths
+        .iter()
+        .filter(|p| Path::new(p).exists())
+        .map(|s| (*s).to_string())
+        .collect();
+    if found_paths.is_empty() {
+        findings.push(Finding {
+            id: "fs_su_clean".into(),
+            category: "filesystem".into(),
+            severity: Severity::Pass,
+            title: "No standard su/root path traces found".into(),
+            detail: "Checked common /su, /sbin/su, /system/*/su, /dev/.magisk paths".into(),
+            hint: "Keep KSU grant list minimal.".into(),
+        });
+    } else {
+        findings.push(Finding {
+            id: "fs_su_exposed".into(),
+            category: "filesystem".into(),
+            severity: Severity::High,
+            title: format!("{} visible root path trace(s)", found_paths.len()),
+            detail: found_paths.join(", "),
+            hint: "Remove stray binaries in /data/local/tmp and avoid legacy su symlinks.".into(),
+        });
+    }
+
+    // 4. /data/adb permissions check
+    if let Ok(meta) = fs::metadata("/data/adb") {
+        let mode = meta.mode() & 0o777;
+        if mode & 0o007 != 0 {
+            findings.push(Finding {
+                id: "data_adb_world".into(),
+                category: "filesystem".into(),
+                severity: Severity::High,
+                title: "/data/adb is world-accessible".into(),
+                detail: format!("mode=0{:o}", mode),
+                hint: "Restrict /data/adb to chmod 0700.".into(),
+            });
+        } else {
+            findings.push(Finding {
+                id: "data_adb_perms".into(),
+                category: "filesystem".into(),
+                severity: Severity::Pass,
+                title: "/data/adb permissions restricted".into(),
+                detail: format!("mode=0{:o}", mode),
+                hint: "Mode 0700 prevents unprivileged traversal.".into(),
+            });
+        }
+    }
+
+    // 5. Environment variable leak check
+    let mut env_leaks = Vec::new();
+    for key in ["LD_PRELOAD", "MAGISKTMP", "KSU", "KSU_VER", "KSU_KERNEL_VER_CODE"] {
+        if let Ok(v) = env::var(key) {
+            if !v.is_empty() {
+                env_leaks.push(format!("{key}={v}"));
+            }
+        }
+    }
+    if let Ok(path) = env::var("PATH") {
+        if path.contains("/data/adb") || path.contains("magisk") {
+            env_leaks.push("PATH contains /data/adb or magisk".into());
+        }
+    }
+    if env_leaks.is_empty() {
+        findings.push(Finding {
+            id: "env_clean".into(),
+            category: "environment".into(),
+            severity: Severity::Pass,
+            title: "Environment variables clean".into(),
+            detail: "No root/injection env markers exported".into(),
+            hint: "Avoid exporting LD_PRELOAD or /data/adb in global init scripts.".into(),
+        });
+    } else {
+        findings.push(Finding {
+            id: "env_leaked".into(),
+            category: "environment".into(),
+            severity: Severity::Low,
+            title: format!("{} environment marker(s) present", env_leaks.len()),
+            detail: env_leaks.join("; "),
+            hint: "Normal inside root shell; ensure global init.rc does not export them.".into(),
+        });
+    }
+
+    // 6. Boot & security properties quick check
+    let props = load_all_props();
+    let prop_issues = scan_props_quick(&props);
+    if prop_issues.is_empty() {
+        findings.push(Finding {
+            id: "props_security_ok".into(),
+            category: "props".into(),
+            severity: Severity::Pass,
+            title: "Core security/boot properties look consistent".into(),
+            detail: format!("Checked {} total props", props.len()),
+            hint: "Run `flyksu props check` for full cross-partition alignment.".into(),
+        });
+    } else {
+        findings.push(Finding {
+            id: "props_security_mismatch".into(),
+            category: "props".into(),
+            severity: Severity::High,
+            title: format!("{} boot/security prop anomaly(ies)", prop_issues.len()),
+            detail: prop_issues.join("; "),
+            hint: "Run `flyksu props check` and `flyksu props sync` to review safe resetprop alignment.".into(),
+        });
+    }
+
+    // 7. Kernel hardening & cmdline check
+    if let Some(cmdline) = read_trimmed("/proc/cmdline") {
+        let bad_cmd = scan_cmdline_text(&cmdline);
+        if !bad_cmd.is_empty() {
+            findings.push(Finding {
+                id: "cmdline_unlocked".into(),
+                category: "kernel".into(),
+                severity: Severity::Medium,
+                title: "Bootloader/verifiedboot state visible in /proc/cmdline".into(),
+                detail: bad_cmd.join(", "),
+                hint: "Ensure /proc/cmdline is not world-readable or masked at kernel level (e.g. SUSFS/KSU patch).".into(),
+            });
+        }
+    }
+    if let Some(kptr) = read_trimmed("/proc/sys/kernel/kptr_restrict") {
+        if kptr == "0" {
+            findings.push(Finding {
+                id: "kptr_exposed".into(),
+                category: "kernel".into(),
+                severity: Severity::Low,
+                title: "kernel.kptr_restrict is 0".into(),
+                detail: "Kernel symbol addresses may be visible in /proc/kallsyms".into(),
+                hint: "Set kernel.kptr_restrict=2 for stronger kernel surface hygiene.".into(),
+            });
+        }
+    }
+
+    AuditReport::from_findings(kernel, findings)
+}
+
+pub fn handle_audit(cfg: &RuntimeConfig) -> Result<(), String> {
+    let report = run_audit();
+    if cfg.json {
+        println!("{}", report.to_json().to_json_string());
+        return Ok(());
+    }
+    println!(
+        "FlyKSU Audit | Score: {}/100 (Grade {}) | Kernel: {}",
+        report.score, report.grade, report.kernel
+    );
+    println!("{}", "-".repeat(64));
+    for f in &report.findings {
+        println!("[{:8}] ({}) {}", f.severity.as_str(), f.category, f.title);
+        println!("           detail: {}", f.detail);
+        if f.severity != Severity::Pass {
+            println!("           hint  : {}", f.hint);
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_suspicious_mounts() {
+        let sample = "\
+/dev/block/dm-0 / ext4 ro 0 0\n\
+KSU /system/bin overlay ro,lowerdir=/data/adb/modules/x/system/bin 0 0\n\
+tmpfs /dev tmpfs rw 0 0\n\
+overlay /vendor overlay ro 0 0\n";
+        let hits = scan_mounts_text(sample);
+        assert_eq!(hits.len(), 2);
+        assert!(hits[0].contains("KSU"));
+        assert!(hits[1].contains("/vendor"));
+    }
+
+    #[test]
+    fn detects_cmdline_and_prop_anomalies() {
+        let cmd = "console=tty0 androidboot.verifiedbootstate=orange androidboot.flash.locked=0";
+        let c = scan_cmdline_text(cmd);
+        assert_eq!(c.len(), 2);
+
+        let mut props = BTreeMap::new();
+        props.insert("ro.debuggable".into(), "1".into());
+        props.insert("ro.secure".into(), "1".into());
+        let p = scan_props_quick(&props);
+        assert_eq!(p.len(), 1);
+        assert!(p[0].contains("ro.debuggable=1"));
+    }
+
+    #[test]
+    fn computes_score_and_grade() {
+        let findings = vec![
+            Finding {
+                id: "1".into(),
+                category: "mounts".into(),
+                severity: Severity::Pass,
+                title: "ok".into(),
+                detail: "ok".into(),
+                hint: "".into(),
+            },
+            Finding {
+                id: "2".into(),
+                category: "props".into(),
+                severity: Severity::High,
+                title: "bad".into(),
+                detail: "bad".into(),
+                hint: "fix".into(),
+            },
+        ];
+        let rep = AuditReport::from_findings("4.14.186".into(), findings);
+        assert_eq!(rep.score, 82);
+        assert_eq!(rep.grade, "B");
+    }
+}
