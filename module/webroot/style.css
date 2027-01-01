@@ -96,6 +96,16 @@ main { padding: 12px; max-width: 780px; margin: 0 auto; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .btn.warn { background: #3b2d14; border-color: var(--warn); color: var(--warn); }
 
+.lang-select {
+  background: #232b3a;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .score-card { display: flex; justify-content: space-between; align-items: center; }
 .score-num { font-size: 32px; font-weight: 700; }
 .grade-badge {

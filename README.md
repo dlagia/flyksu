@@ -1,25 +1,33 @@
 # FlyKSU Guard & Diagnostics
 
-Modul KernelSU yang ditulis 100% dalam **Pure Rust (`std`, tanpa crate eksternal)** untuk Android `aarch64` (termasuk kernel `4.14`).
+**English** | [Bahasa Indonesia](README.id.md) | [简体中文](README.zh-CN.md)
 
-## Fitur (`flyksu`)
+An all-in-one KernelSU module written 100% in **Pure Rust (`std`, zero external crates)** for `aarch64` Android devices (including Linux `4.14` kernels).
 
-1. **`flyksu audit`** — Diagnostik `/proc/mounts`, `SELinux`, SUSFS, permission `/data/adb`, env var, boot props, `/proc/cmdline`, dan `kptr_restrict` (skor 0–100 + saran perbaikan).
-2. **`flyksu props check | sync [--apply]`** — Cek konsistensi fingerprint, model/brand/device/manufacturer, security patch lintas partisi, serta boot properties (dry-run default).
-3. **`flyksu watch`** — Pemantau ramah kernel `4.14`: diff `/proc/<pid>/mountinfo`, ekstraksi `avc: denied` dari `dmesg`/`logcat`, dan `tracefs` opsional dengan RAII + signal guard.
-4. **`flyksu guard`** — Proteksi bootloop 2-tahap (`smart` untuk modul baru/berubah, lalu eskalasi otomatis ke `all` jika masih bootloop), monitoring lonjakan AVC, dan `guard recover`.
-5. **`flyksu overlay`** — Pemindai mount per modul KSU, deteksi konflik file antar modul aktif, toggle `skip_mount`, dan profil (`stealth`, `full`, atau kustom).
-6. **`flyksu config` & `flyksu logs`** — Manajemen konfigurasi tervalidasi (`0600`) dan pembacaan log terbatas untuk CLI maupun WebUI 6 tab.
+## Features (`flyksu`)
 
-## Build Lokal
+1. **`flyksu audit`** — Diagnostics for `/proc/mounts`, `SELinux`, SUSFS detection, `/data/adb` permissions, environment variables, boot properties, `/proc/cmdline`, and `kptr_restrict` with a 0–100 score and remediation hints.
+2. **`flyksu props check | sync [--apply]`** — Cross-partition consistency checks for fingerprints, model/brand/device/manufacturer, security patch dates, and verified-boot properties (dry-run by default; opt-in `resetprop -n` sync).
+3. **`flyksu watch`** — Linux 4.14-compatible monitor: `/proc/<pid>/mountinfo` diffing, `dmesg`/`logcat` `avc: denied` parser, and optional RAII + signal-guarded `tracefs` capture.
+4. **`flyksu guard`** — Two-wave bootloop & AVC guard (`smart` disables newly added/modified modules first; escalates automatically to `all` on consecutive failures) with `guard recover`.
+5. **`flyksu overlay`** — Per-module mount inventory, active file-overlap conflict detector, `skip_mount` toggling, and mount profiles (`stealth`, `full`, or custom).
+6. **`flyksu config` & `flyksu logs`** — Strict allowlisted configuration (`0600`) and bounded log reader backing both CLI and the 6-tab WebUI (English / Bahasa Indonesia / 简体中文).
+
+## Installation
+
+1. Download `flyksu-v1.1.0-arm64.zip` from [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest).
+2. Flash in KernelSU Manager and reboot.
+3. Open the FlyKSU WebUI or tap the Action button.
+
+## Local Build
 
 ```bash
 chmod +x build.sh
 ./build.sh
 ```
 
-Output: `dist/flyksu-v1.0.0-arm64.zip` dan `dist/flyksu-v1.0.0-arm64.zip.sha256`.
+Outputs `dist/flyksu-v1.1.0-arm64.zip` and `.sha256`.
 
-## Lisensi
+## License
 
-GPL-3.0-or-later (`dlagia`).
+[GNU General Public License v3.0 or later](LICENSE) (`dlagia`).

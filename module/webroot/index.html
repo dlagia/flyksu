@@ -10,29 +10,36 @@
   <header class="topbar">
     <div>
       <h1>FlyKSU</h1>
-      <p id="subtitle" class="muted">Loading status...</p>
+      <p id="subtitle" class="muted" data-i18n="loading">Loading status...</p>
     </div>
-    <button id="refreshBtn" class="btn primary">Refresh</button>
+    <div class="btn-group">
+      <select id="langSelect" class="lang-select" aria-label="Language">
+        <option value="en">EN</option>
+        <option value="id">ID</option>
+        <option value="zh">中文</option>
+      </select>
+      <button id="refreshBtn" class="btn primary" data-i18n="refresh">Refresh</button>
+    </div>
   </header>
 
   <nav class="tabs" role="tablist">
-    <button class="tab active" data-tab="audit">Audit</button>
-    <button class="tab" data-tab="props">Props</button>
-    <button class="tab" data-tab="watch">Watch</button>
-    <button class="tab" data-tab="guard">Guard</button>
-    <button class="tab" data-tab="overlay">Overlay</button>
-    <button class="tab" data-tab="settings">Settings</button>
+    <button class="tab active" data-tab="audit" data-i18n="tab_audit">Audit</button>
+    <button class="tab" data-tab="props" data-i18n="tab_props">Props</button>
+    <button class="tab" data-tab="watch" data-i18n="tab_watch">Watch</button>
+    <button class="tab" data-tab="guard" data-i18n="tab_guard">Guard</button>
+    <button class="tab" data-tab="overlay" data-i18n="tab_overlay">Overlay</button>
+    <button class="tab" data-tab="settings" data-i18n="tab_settings">Settings</button>
   </nav>
 
   <main>
     <section id="panel-audit" class="panel active">
       <div class="card score-card">
         <div>
-          <div class="muted">Diagnostics Score</div>
+          <div class="muted" data-i18n="diag_score">Diagnostics Score</div>
           <div id="auditScore" class="score-num">--</div>
         </div>
         <div class="btn-group">
-          <button id="copyAuditBtn" class="btn">Copy JSON</button>
+          <button id="copyAuditBtn" class="btn" data-i18n="copy_json">Copy JSON</button>
           <div id="auditGrade" class="grade-badge">-</div>
         </div>
       </div>
@@ -42,12 +49,12 @@
     <section id="panel-props" class="panel">
       <div class="card row-between">
         <div>
-          <div class="title">Property Consistency</div>
+          <div class="title" data-i18n="props_title">Property Consistency</div>
           <div id="propsMeta" class="muted">--</div>
         </div>
         <div class="btn-group">
-          <button id="propsPreviewBtn" class="btn">Dry-Run</button>
-          <button id="propsSyncBtn" class="btn warn">Sync Now</button>
+          <button id="propsPreviewBtn" class="btn" data-i18n="dry_run">Dry-Run</button>
+          <button id="propsSyncBtn" class="btn warn" data-i18n="sync_now">Sync Now</button>
         </div>
       </div>
       <div id="propsList" class="stack"></div>
@@ -56,10 +63,10 @@
     <section id="panel-watch" class="panel">
       <div class="card row-between">
         <div>
-          <div class="title">Kernel 4.14 Mount / AVC / Tracefs</div>
+          <div class="title" data-i18n="watch_title">Kernel 4.14 Mount / AVC / Tracefs</div>
           <div id="watchMeta" class="muted">--</div>
         </div>
-        <button id="watchSnapBtn" class="btn primary">Snapshot</button>
+        <button id="watchSnapBtn" class="btn primary" data-i18n="snapshot">Snapshot</button>
       </div>
       <div id="watchList" class="stack"></div>
     </section>
@@ -68,12 +75,12 @@
       <div class="card">
         <div class="row-between">
           <div>
-            <div class="title">Bootloop &amp; AVC Guard</div>
+            <div class="title" data-i18n="guard_title">Bootloop &amp; AVC Guard</div>
             <div id="guardMeta" class="muted">--</div>
           </div>
           <div class="btn-group">
-            <button id="guardResetBtn" class="btn">Reset Counter</button>
-            <button id="guardRecoverBtn" class="btn primary">Recover Modules</button>
+            <button id="guardResetBtn" class="btn" data-i18n="reset_counter">Reset Counter</button>
+            <button id="guardRecoverBtn" class="btn primary" data-i18n="recover_modules">Recover Modules</button>
           </div>
         </div>
       </div>
@@ -83,12 +90,12 @@
     <section id="panel-overlay" class="panel">
       <div class="card row-between">
         <div>
-          <div class="title">Selective Overlay &amp; Conflicts</div>
+          <div class="title" data-i18n="overlay_title">Selective Overlay &amp; Conflicts</div>
           <div id="overlayMeta" class="muted">--</div>
         </div>
         <div class="btn-group">
-          <button id="profileStealthBtn" class="btn warn">Minimal Profile</button>
-          <button id="profileFullBtn" class="btn">Full Profile</button>
+          <button id="profileStealthBtn" class="btn warn" data-i18n="minimal_profile">Minimal Profile</button>
+          <button id="profileFullBtn" class="btn" data-i18n="full_profile">Full Profile</button>
         </div>
       </div>
       <div id="conflictBox" class="stack"></div>
@@ -98,45 +105,45 @@
     <section id="panel-settings" class="panel">
       <div class="card">
         <div class="row-between">
-          <div class="title">Configuration</div>
-          <button id="saveCfgBtn" class="btn primary">Save</button>
+          <div class="title" data-i18n="config_title">Configuration</div>
+          <button id="saveCfgBtn" class="btn primary" data-i18n="save">Save</button>
         </div>
         <div class="form-grid">
           <label class="field">
-            <span>Auto Props Sync on boot</span>
+            <span data-i18n="cfg_auto_props">Auto Props Sync on boot</span>
             <select id="cfgAutoProps">
-              <option value="false">false</option>
-              <option value="true">true</option>
+              <option value="false" data-i18n="opt_off">false</option>
+              <option value="true" data-i18n="opt_on">true</option>
             </select>
           </label>
           <label class="field">
-            <span>Service AVC Interval (sec, 30-86400)</span>
+            <span data-i18n="cfg_interval">Service AVC Interval (sec, 30-86400)</span>
             <input id="cfgInterval" type="number" min="30" max="86400" value="120">
           </label>
           <label class="field">
-            <span>Max Boot Failures (1-10)</span>
+            <span data-i18n="cfg_max_boot">Max Boot Failures (1-10)</span>
             <input id="cfgMaxBoot" type="number" min="1" max="10" value="3">
           </label>
           <label class="field">
-            <span>Rescue Mode</span>
+            <span data-i18n="cfg_rescue_mode">Rescue Mode</span>
             <select id="cfgRescueMode">
-              <option value="smart">smart (new/changed first)</option>
-              <option value="all">all (non-protected)</option>
+              <option value="smart" data-i18n="opt_smart">smart (new/changed first)</option>
+              <option value="all" data-i18n="opt_all">all (non-protected)</option>
             </select>
           </label>
           <label class="field">
-            <span>AVC Spike Threshold (5-10000)</span>
+            <span data-i18n="cfg_avc_threshold">AVC Spike Threshold (5-10000)</span>
             <input id="cfgAvcThreshold" type="number" min="5" max="10000" value="60">
           </label>
           <label class="field">
-            <span>Auto-Disable on AVC Spike</span>
+            <span data-i18n="cfg_auto_disable_avc">Auto-Disable on AVC Spike</span>
             <select id="cfgAutoDisableAvc">
-              <option value="false">false</option>
-              <option value="true">true</option>
+              <option value="false" data-i18n="opt_off">false</option>
+              <option value="true" data-i18n="opt_on">true</option>
             </select>
           </label>
           <label class="field full">
-            <span>Protected Modules (comma-separated)</span>
+            <span data-i18n="cfg_protected">Protected Modules (comma-separated)</span>
             <input id="cfgProtected" type="text" placeholder="flyksu,zygisk">
           </label>
         </div>
@@ -144,13 +151,13 @@
 
       <div class="card">
         <div class="row-between">
-          <div class="title">Recent Logs</div>
+          <div class="title" data-i18n="logs_title">Recent Logs</div>
           <div class="btn-group">
-            <button id="logGuardBtn" class="btn">Guard Log</button>
-            <button id="logWatchBtn" class="btn">Watch Log</button>
+            <button id="logGuardBtn" class="btn" data-i18n="guard_log">Guard Log</button>
+            <button id="logWatchBtn" class="btn" data-i18n="watch_log">Watch Log</button>
           </div>
         </div>
-        <pre id="logView" class="log-box">Select a log source...</pre>
+        <pre id="logView" class="log-box" data-i18n="select_log">Select a log source...</pre>
       </div>
     </section>
   </main>
