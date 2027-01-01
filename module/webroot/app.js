@@ -8,6 +8,7 @@
     en: {
       loading: "Loading status...",
       refresh: "Refresh",
+      refreshing: "Refreshing...",
       kernel_label: "Kernel",
       tab_audit: "Audit",
       tab_props: "Props",
@@ -87,6 +88,9 @@
       toast_recovered: "Recovered",
       toast_minimal_applied: "Minimal profile applied (reboot required)",
       toast_full_applied: "Full profile applied (reboot required)",
+      toast_refreshed: "Refreshed",
+      toast_snapshot_ok: "Snapshot updated",
+      toast_preview_ok: "Dry-run updated",
       // Severity & state badges
       sev_PASS: "PASS",
       sev_LOW: "LOW",
@@ -177,6 +181,7 @@
     id: {
       loading: "Memuat status...",
       refresh: "Muat Ulang",
+      refreshing: "Memuat...",
       kernel_label: "Kernel",
       tab_audit: "Audit",
       tab_props: "Properti",
@@ -256,6 +261,9 @@
       toast_recovered: "Dipulihkan",
       toast_minimal_applied: "Profil minimal diterapkan (perlu reboot)",
       toast_full_applied: "Profil penuh diterapkan (perlu reboot)",
+      toast_refreshed: "Data diperbarui",
+      toast_snapshot_ok: "Snapshot diperbarui",
+      toast_preview_ok: "Simulasi diperbarui",
       // Severity & state badges
       sev_PASS: "AMAN",
       sev_LOW: "RENDAH",
@@ -346,6 +354,7 @@
     zh: {
       loading: "正在加载状态...",
       refresh: "刷新",
+      refreshing: "刷新中...",
       kernel_label: "内核",
       tab_audit: "检测",
       tab_props: "属性",
@@ -425,6 +434,9 @@
       toast_recovered: "已恢复",
       toast_minimal_applied: "已应用极简配置（需重启）",
       toast_full_applied: "已应用完整配置（需重启）",
+      toast_refreshed: "数据已刷新",
+      toast_snapshot_ok: "快照已更新",
+      toast_preview_ok: "预览已更新",
       // Severity & state badges
       sev_PASS: "通过",
       sev_LOW: "低",
@@ -518,6 +530,14 @@
   let lastAuditJson = "";
   let currentLang = detectInitialLang();
   let currentLogSource = "guard";
+  let isRefreshing = false;
+
+  function formatNowTime() {
+    const d = new Date();
+    return [d.getHours(), d.getMinutes(), d.getSeconds()]
+      .map((n) => String(n).padStart(2, "0"))
+      .join(":");
+  }
 
   function detectInitialLang() {
     try {
@@ -612,7 +632,7 @@
     const data = await runFlyJson("audit");
     lastAuditJson = JSON.stringify(data, null, 2);
     document.getElementById("subtitle").textContent =
-      `${t("kernel_label")} ${data.kernel} | ${data.issues} ${t("issues_unit")}`;
+      `${t("kernel_label")} ${data.kernel} | ${data.issues} ${t("issues_unit")} · ${formatNowTime()}`;
     document.getElementById("auditScore").textContent = `${data.score}/100`;
     document.getElementById("auditGrade").textContent = data.grade;
     const list = document.getElementById("auditList");
@@ -790,7 +810,14 @@
       : `${t("no_log_entries")} ${data.path}`;
   }
 
-  async function refreshActive() {
+  async function refreshActive(manual = false) {
+    if (isRefreshing) return;
+    isRefreshing = true;
+    const btn = document.getElementById("refreshBtn");
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = t("refreshing");
+    }
     const active = document.querySelector(".tab.active")?.dataset.tab || "audit";
     try {
       if (active === "audit") await loadAudit();
@@ -799,9 +826,16 @@
       else if (active === "guard") await loadGuard();
       else if (active === "overlay") await loadOverlay();
       else if (active === "settings") await loadSettings();
+      if (manual) toast(t("toast_refreshed"));
     } catch (err) {
       toast(err.message);
       document.getElementById("subtitle").textContent = t("webui_hint");
+    } finally {
+      isRefreshing = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = t("refresh");
+      }
     }
   }
 
@@ -824,7 +858,7 @@
     });
   });
 
-  document.getElementById("refreshBtn").addEventListener("click", refreshActive);
+  document.getElementById("refreshBtn").addEventListener("click", () => refreshActive(true));
   document.getElementById("copyAuditBtn").addEventListener("click", async () => {
     if (!lastAuditJson) return;
     try {
@@ -834,9 +868,13 @@
       toast(t("toast_clipboard_err"));
     }
   });
-  document.getElementById("propsPreviewBtn").addEventListener("click", () => loadProps(false).catch((e) => toast(e.message)));
+  document.getElementById("propsPreviewBtn").addEventListener("click", () =>
+    loadProps(false).then(() => toast(t("toast_preview_ok"))).catch((e) => toast(e.message))
+  );
   document.getElementById("propsSyncBtn").addEventListener("click", () => loadProps(true).catch((e) => toast(e.message)));
-  document.getElementById("watchSnapBtn").addEventListener("click", () => loadWatch().catch((e) => toast(e.message)));
+  document.getElementById("watchSnapBtn").addEventListener("click", () =>
+    loadWatch().then(() => toast(t("toast_snapshot_ok"))).catch((e) => toast(e.message))
+  );
   document.getElementById("guardResetBtn").addEventListener("click", async () => {
     try { await runFlyJson("guard reset"); toast(t("toast_reset_ok")); await loadGuard(); }
     catch (e) { toast(e.message); }

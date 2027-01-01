@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.1.3
+- Fixed topbar safe-area inset padding (`env(safe-area-inset-top)`) so the Refresh button is never blocked by the status bar in edge-to-edge KernelSU WebViews.
+- Added visible loading state, live refresh timestamp, press animation, re-entry guard, and localized toast feedback on Refresh, Dry-Run, and Snapshot buttons.
+
 ## v1.1.2
 - Localized all dynamic Audit findings (titles, hints, categories, severity badges), Props reasons/groups, Guard metadata, and Overlay state labels consistently across English (`EN`), Bahasa Indonesia (`ID`), and Simplified Chinese (`中文`).
 - Added `reason_id` to `props` JSON output and distinct `mounts_exposed_susfs` ID in `audit` JSON output.

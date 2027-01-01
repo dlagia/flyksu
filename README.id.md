@@ -15,7 +15,7 @@ Modul KernelSU serba-ada yang ditulis 100% dalam **Pure Rust (`std`, tanpa crate
 
 ## Instalasi
 
-1. Unduh `flyksu-v1.1.2-arm64.zip` dari [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest).
+1. Unduh `flyksu-v1.1.3-arm64.zip` dari [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest).
 2. Pasang melalui KernelSU Manager lalu reboot.
 3. Buka WebUI FlyKSU atau tekan tombol Action.
 
@@ -26,7 +26,7 @@ chmod +x build.sh
 ./build.sh
 ```
 
-Menghasilkan `dist/flyksu-v1.1.2-arm64.zip` dan berkas `.sha256`.
+Menghasilkan `dist/flyksu-v1.1.3-arm64.zip` dan berkas `.sha256`.
 
 ## Lisensi
 

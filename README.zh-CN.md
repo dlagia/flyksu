@@ -15,7 +15,7 @@
 
 ## 安装方式
 
-1. 从 [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest) 下载 `flyksu-v1.1.2-arm64.zip`。
+1. 从 [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest) 下载 `flyksu-v1.1.3-arm64.zip`。
 2. 在 KernelSU Manager 中刷入并重启。
 3. 打开 FlyKSU WebUI 或点击模块 Action 按钮即可使用。
 
@@ -26,7 +26,7 @@ chmod +x build.sh
 ./build.sh
 ```
 
-编译产物位于 `dist/flyksu-v1.1.2-arm64.zip` 及 `.sha256` 校验文件。
+编译产物位于 `dist/flyksu-v1.1.3-arm64.zip` 及 `.sha256` 校验文件。
 
 ## 开源协议
 
