@@ -79,6 +79,7 @@ pub struct GuardState {
     pub last_boot_start: u64,
     pub last_good_boot: u64,
     pub last_avc_count: u64,
+    pub last_avc_delta: u64,
     pub last_rescue_at: u64,
 }
 
@@ -110,6 +111,10 @@ impl GuardState {
                 .get("last_avc_count")
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(0),
+            last_avc_delta: kv
+                .get("last_avc_delta")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0),
             last_rescue_at: kv
                 .get("last_rescue_at")
                 .and_then(|v| v.parse().ok())
@@ -128,6 +133,7 @@ impl GuardState {
         map.insert("last_boot_start".into(), self.last_boot_start.to_string());
         map.insert("last_good_boot".into(), self.last_good_boot.to_string());
         map.insert("last_avc_count".into(), self.last_avc_count.to_string());
+        map.insert("last_avc_delta".into(), self.last_avc_delta.to_string());
         map.insert("last_rescue_at".into(), self.last_rescue_at.to_string());
         write_kv_file(&state_dir.join("guard.state"), &map)
     }
@@ -251,6 +257,15 @@ fn disable_modules(
     Ok(disabled)
 }
 
+/// Compute new AVC denials since the last check (handles kernel ring-buffer wrap).
+pub fn compute_avc_delta(prev_total: u64, curr_total: u64) -> u64 {
+    if curr_total >= prev_total {
+        curr_total - prev_total
+    } else {
+        curr_total
+    }
+}
+
 pub fn handle_guard(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String> {
     let sub = args.first().map(String::as_str).unwrap_or("status");
     let gcfg = GuardConfig::load(&cfg.state_dir);
@@ -260,6 +275,8 @@ pub fn handle_guard(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String> 
         "boot-start" => {
             state.boot_count = state.boot_count.saturating_add(1);
             state.last_boot_start = now_unix();
+            state.last_avc_count = 0;
+            state.last_avc_delta = 0;
             let mut rescue_triggered = false;
             let mut disabled = Vec::new();
             let mut effective_mode = gcfg.rescue_mode.as_str();
@@ -359,8 +376,10 @@ pub fn handle_guard(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String> 
             let (source, raw) = read_recent_kernel_logs();
             let events = collect_avc_events_from_text(&raw);
             let count = events.len() as u64;
-            let spike = count >= gcfg.avc_threshold as u64;
+            let delta = compute_avc_delta(state.last_avc_count, count);
+            let spike = delta >= gcfg.avc_threshold as u64;
             state.last_avc_count = count;
+            state.last_avc_delta = delta;
             let mut disabled = Vec::new();
 
             if spike && gcfg.auto_disable_on_avc {
@@ -376,8 +395,9 @@ pub fn handle_guard(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String> 
                     let _ = append_bounded_log(
                         &cfg.state_dir.join("guard.log"),
                         &format!(
-                            "[{}] AVC_SPIKE count={} threshold={} source={} auto_disabled=[{}]",
+                            "[{}] AVC_SPIKE delta={} total={} threshold={} source={} auto_disabled=[{}]",
                             now_unix(),
+                            delta,
                             count,
                             gcfg.avc_threshold,
                             source,
@@ -393,6 +413,7 @@ pub fn handle_guard(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String> 
                     .str("action", "avc-check")
                     .str("source", &source)
                     .uint("avc_count", count)
+                    .uint("avc_delta", delta)
                     .uint("threshold", gcfg.avc_threshold as u64)
                     .bool("spike", spike)
                     .field("auto_disabled", JsonArr::from_strings(&disabled))
@@ -400,7 +421,7 @@ pub fn handle_guard(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String> 
                 println!("{}", out.to_json_string());
             } else {
                 println!(
-                    "FlyKSU Guard AVC Check | count={count} threshold={} spike={} (via {source})",
+                    "FlyKSU Guard AVC Check | delta={delta} total={count} threshold={} spike={} (via {source})",
                     gcfg.avc_threshold, spike
                 );
             }
@@ -473,6 +494,7 @@ pub fn handle_guard(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String> 
                     .uint("last_good_boot", state.last_good_boot)
                     .uint("last_rescue_at", state.last_rescue_at)
                     .uint("last_avc_count", state.last_avc_count)
+                    .uint("last_avc_delta", state.last_avc_delta)
                     .uint("avc_threshold", gcfg.avc_threshold as u64)
                     .bool("auto_disable_on_avc", gcfg.auto_disable_on_avc)
                     .field("protected_modules", JsonArr::from_strings(&protected))
@@ -555,5 +577,12 @@ mod tests {
 
         let targets = select_rescue_targets(&current, &BTreeMap::new(), &gcfg, true);
         assert_eq!(targets, vec!["noisy".to_string()]);
+    }
+
+    #[test]
+    fn avc_delta_handles_steady_growth_and_ring_wrap() {
+        assert_eq!(compute_avc_delta(10, 15), 5);
+        assert_eq!(compute_avc_delta(15, 15), 0);
+        assert_eq!(compute_avc_delta(50, 4), 4);
     }
 }

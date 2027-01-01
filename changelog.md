@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.2.0
+- Restored default `SIGPIPE` handling so piping `flyksu` output (e.g. `| head`) exits cleanly without Rust `Broken pipe` panic/tombstone aborts.
+- Switched `guard avc-check` spike detection to per-interval AVC delta (`avc_delta`) with ring-buffer wrap handling instead of cumulative uptime count.
+- Auto-reloaded Props tab immediately after `Sync Now` completes so fixed items clear without manual refresh.
+- Added idempotent late-boot `auto_props_sync` pass in `boot-completed.sh`.
+- Added `kernel.dmesg_restrict`, active `tracefs` (`tracing_on=1`), and `/data/local/tmp` stray root/debug artifact checks to `audit` with full EN/ID/ZH translations.
+
 ## v1.1.4
 - Made `/proc/mounts` overlay scanner distinguish stock read-only OEM overlays (e.g. Xiaomi `mi_ext`/`pangu`, OnePlus `my_*`, Samsung `prism`/`optics` with strictly read-only stock `lowerdir=`) from root/module/writable overlays.
 - Made `/proc/cmdline` audit permission-aware: restricted `0440`/`0400` `/proc/cmdline` (unreadable by non-root apps) reports `PASS` instead of a false `MEDIUM` warning, with localized EN/ID/ZH strings.

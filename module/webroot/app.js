@@ -166,6 +166,16 @@
       audit_hint_cmdline_unlocked: "Restrict /proc/cmdline permissions or spoof via SUSFS/KSU patch.",
       audit_title_kptr_exposed: "kernel.kptr_restrict is 0",
       audit_hint_kptr_exposed: "Set kernel.kptr_restrict=2 for stronger kernel surface hygiene.",
+      audit_title_dmesg_restricted: "kernel.dmesg_restrict is enabled",
+      audit_hint_dmesg_restricted: "Unprivileged apps cannot read kernel ring buffer logs.",
+      audit_title_dmesg_unrestricted: "kernel.dmesg_restrict is 0",
+      audit_hint_dmesg_unrestricted: "Set kernel.dmesg_restrict=1 to block unprivileged dmesg reads.",
+      audit_title_tracefs_active: "Kernel tracefs recording is active",
+      audit_hint_tracefs_active: "Disable tracing_on=0 when not debugging to avoid trace leaks and battery drain.",
+      audit_title_tmp_artifacts_clean: "/data/local/tmp free of stray root/debug binaries",
+      audit_hint_tmp_artifacts_clean: "Keep /data/local/tmp clean after debugging.",
+      audit_title_tmp_artifacts_found: "{n} stray root/debug artifact(s) in /data/local/tmp",
+      audit_hint_tmp_artifacts_found: "Remove leftover binaries from /data/local/tmp when no longer needed.",
       // Props mismatch reasons
       prop_reason_fp_leaked: "Partition fingerprint exposes custom recovery/debug tags (safe to sync).",
       prop_reason_fp_oem_diff: "OEM partition fingerprint differs from ro.build.fingerprint (optional; kept untouched in safe sync).",
@@ -343,6 +353,16 @@
       audit_hint_cmdline_unlocked: "Batasi izin /proc/cmdline atau samarkan dengan patch SUSFS/KernelSU.",
       audit_title_kptr_exposed: "kernel.kptr_restrict bernilai 0",
       audit_hint_kptr_exposed: "Atur kernel.kptr_restrict=2 untuk keamanan alamat simbol kernel yang lebih baik.",
+      audit_title_dmesg_restricted: "kernel.dmesg_restrict aktif",
+      audit_hint_dmesg_restricted: "Aplikasi non-root tidak dapat membaca log ring buffer kernel.",
+      audit_title_dmesg_unrestricted: "kernel.dmesg_restrict bernilai 0",
+      audit_hint_dmesg_unrestricted: "Atur kernel.dmesg_restrict=1 untuk mencegah aplikasi non-root membaca dmesg.",
+      audit_title_tracefs_active: "Perekaman tracefs kernel sedang aktif",
+      audit_hint_tracefs_active: "Nonaktifkan tracing_on=0 saat tidak debugging agar tidak bocor dan hemat baterai.",
+      audit_title_tmp_artifacts_clean: "/data/local/tmp bersih dari sisa binary root/debug",
+      audit_hint_tmp_artifacts_clean: "Jaga /data/local/tmp tetap bersih setelah debugging.",
+      audit_title_tmp_artifacts_found: "{n} sisa artefak root/debug di /data/local/tmp",
+      audit_hint_tmp_artifacts_found: "Hapus sisa binary di /data/local/tmp jika sudah tidak digunakan.",
       // Props mismatch reasons
       prop_reason_fp_leaked: "Fingerprint partisi mengekspos tag recovery/debug (aman untuk disinkronkan).",
       prop_reason_fp_oem_diff: "Fingerprint partisi bawaan OEM berbeda dari ro.build.fingerprint (opsional; tidak diubah pada sinkronisasi aman).",
@@ -520,6 +540,16 @@
       audit_hint_cmdline_unlocked: "请收紧 /proc/cmdline 权限或通过 SUSFS/KernelSU 补丁伪装。",
       audit_title_kptr_exposed: "kernel.kptr_restrict 为 0",
       audit_hint_kptr_exposed: "建议设置 kernel.kptr_restrict=2 以增强内核符号地址防护。",
+      audit_title_dmesg_restricted: "kernel.dmesg_restrict 已开启",
+      audit_hint_dmesg_restricted: "普通应用无法读取内核环形缓冲区日志。",
+      audit_title_dmesg_unrestricted: "kernel.dmesg_restrict 为 0",
+      audit_hint_dmesg_unrestricted: "建议设置 kernel.dmesg_restrict=1 以阻止普通应用读取 dmesg。",
+      audit_title_tracefs_active: "内核 tracefs 正在记录中",
+      audit_hint_tracefs_active: "非调试时请关闭 tracing_on=0，避免轨迹泄漏与耗电。",
+      audit_title_tmp_artifacts_clean: "/data/local/tmp 无残留 root/调试二进制文件",
+      audit_hint_tmp_artifacts_clean: "调试结束后请保持 /data/local/tmp 整洁。",
+      audit_title_tmp_artifacts_found: "/data/local/tmp 发现 {n} 个残留 root/调试文件",
+      audit_hint_tmp_artifacts_found: "不再需要时请及时清理 /data/local/tmp 中的残留文件。",
       // Props mismatch reasons
       prop_reason_fp_leaked: "分区指纹暴露了自定义 Recovery 或调试标记（可安全同步修复）。",
       prop_reason_fp_oem_diff: "原厂 OEM 分区指纹与 ro.build.fingerprint 不同（可选，安全同步默认保留原值）。",
@@ -696,6 +726,8 @@
     if (apply && Array.isArray(data.applied)) {
       const ok = data.applied.filter((x) => x.ok).length;
       toast(`${t("toast_synced")} ${ok}/${data.applied.length}`);
+      // Reload post-sync state immediately so resolved items clear from the UI.
+      await loadProps(false);
     }
   }
 

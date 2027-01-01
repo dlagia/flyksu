@@ -7,6 +7,7 @@ use std::path::Path;
 use crate::json::{JsonArr, JsonVal};
 use crate::props::find_leaked_fingerprints;
 use crate::sys::{load_all_props, now_unix, read_trimmed, run_cmd, RuntimeConfig};
+use crate::watch::probe_tracefs;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Severity {
@@ -243,6 +244,25 @@ pub fn scan_props_quick(props: &BTreeMap<String, String>) -> Vec<String> {
         }
     }
     bad
+}
+
+pub fn scan_tmp_artifact_names<I, S>(names: I) -> Vec<String>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    const EXACT: &[&str] = &["su", "ksud", "busybox", "strace", "gdbserver"];
+    const PREFIXES: &[&str] = &["magisk", "frida", "ksud", "rezygisk", "zygisk"];
+    let mut hits = Vec::new();
+    for raw in names {
+        let name = raw.as_ref();
+        let lower = name.to_ascii_lowercase();
+        if EXACT.iter().any(|e| lower == *e) || PREFIXES.iter().any(|p| lower.starts_with(p)) {
+            hits.push(name.to_string());
+        }
+    }
+    hits.sort();
+    hits
 }
 
 pub fn detect_susfs(kernel: &str) -> Option<String> {
@@ -584,6 +604,68 @@ pub fn run_audit() -> AuditReport {
             });
         }
     }
+    if let Some(dmesg_r) = read_trimmed("/proc/sys/kernel/dmesg_restrict") {
+        if dmesg_r == "0" {
+            findings.push(Finding {
+                id: "dmesg_unrestricted".into(),
+                category: "kernel".into(),
+                severity: Severity::Low,
+                title: "kernel.dmesg_restrict is 0".into(),
+                detail: "Non-root processes may be able to read kernel log buffer".into(),
+                hint: "Set kernel.dmesg_restrict=1 to block unprivileged dmesg reads.".into(),
+            });
+        } else {
+            findings.push(Finding {
+                id: "dmesg_restricted".into(),
+                category: "kernel".into(),
+                severity: Severity::Pass,
+                title: "kernel.dmesg_restrict is enabled".into(),
+                detail: format!("dmesg_restrict={dmesg_r}"),
+                hint: "Unprivileged apps cannot read kernel ring buffer logs.".into(),
+            });
+        }
+    }
+    if let (Some(trace_root), _) = probe_tracefs() {
+        if read_trimmed(trace_root.join("tracing_on")).as_deref() == Some("1") {
+            findings.push(Finding {
+                id: "tracefs_active".into(),
+                category: "kernel".into(),
+                severity: Severity::Low,
+                title: "Kernel tracefs recording is active".into(),
+                detail: format!("{}/tracing_on=1", trace_root.display()),
+                hint: "Disable tracing_on=0 when not debugging to avoid trace leaks and battery drain.".into(),
+            });
+        }
+    }
+
+    // 8. Stray root/debug artifact scan in /data/local/tmp
+    if let Ok(entries) = fs::read_dir("/data/local/tmp") {
+        let names: Vec<String> = entries
+            .flatten()
+            .filter_map(|e| e.file_name().to_str().map(ToOwned::to_owned))
+            .collect();
+        let hits = scan_tmp_artifact_names(names);
+        if hits.is_empty() {
+            findings.push(Finding {
+                id: "tmp_artifacts_clean".into(),
+                category: "filesystem".into(),
+                severity: Severity::Pass,
+                title: "/data/local/tmp free of stray root/debug binaries".into(),
+                detail: "Checked for su, ksud, magisk*, frida*, strace, gdbserver".into(),
+                hint: "Keep /data/local/tmp clean after debugging.".into(),
+            });
+        } else {
+            let preview = hits.iter().take(5).cloned().collect::<Vec<_>>().join(", ");
+            findings.push(Finding {
+                id: "tmp_artifacts_found".into(),
+                category: "filesystem".into(),
+                severity: Severity::Medium,
+                title: format!("{} stray root/debug artifact(s) in /data/local/tmp", hits.len()),
+                detail: preview,
+                hint: "Remove leftover binaries from /data/local/tmp when no longer needed.".into(),
+            });
+        }
+    }
 
     AuditReport::from_findings(kernel, findings)
 }
@@ -669,5 +751,11 @@ overlay /vendor overlay ro 0 0\n";
         let rep = AuditReport::from_findings("4.14.186".into(), findings);
         assert_eq!(rep.score, 82);
         assert_eq!(rep.grade, "B");
+    }
+
+    #[test]
+    fn detects_stray_tmp_artifacts() {
+        let hits = scan_tmp_artifact_names(["normal.log", "frida-server-16", "ksud", "my_note.txt"]);
+        assert_eq!(hits, vec!["frida-server-16", "ksud"]);
     }
 }

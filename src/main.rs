@@ -166,7 +166,20 @@ fn run() -> Result<(), String> {
     }
 }
 
+extern "C" {
+    fn signal(sig: i32, handler: usize) -> usize;
+}
+
+fn reset_sigpipe_default() {
+    const SIGPIPE: i32 = 13;
+    const SIG_DFL: usize = 0;
+    unsafe {
+        signal(SIGPIPE, SIG_DFL);
+    }
+}
+
 fn main() {
+    reset_sigpipe_default();
     if let Err(err) = run() {
         eprintln!("flyksu error: {err}");
         process::exit(1);
