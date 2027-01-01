@@ -104,6 +104,19 @@ Evaluates device hygiene with a 0–100 score (Grade A–F) without altering the
 | **Overlay** | Scans all installed KSU modules for mountable partitions, file counts, and overlapping file conflicts between active modules. | **Skip Mount / Enable Mount** (per-module toggle), **Minimal Profile** (`skip_mount` all overlays), **Full Profile** (enable all overlays). Reboot required for mount changes. |
 | **Settings** | Edits `flyksu.conf` and `guard.conf` with strict validation and views recent bounded logs. | **Save**, **Guard Log**, **Watch Log**. |
 
+### Settings Tab Explained (Beginner Guide)
+
+| Setting Name in WebUI | Recommended | Plain-Language Meaning |
+| --- | --- | --- |
+| **Auto Props Sync on boot** | `On` | Automatically fixes high-risk leaked properties (like `twrp`/`eng`/`test-keys` in bootimage fingerprint) on every reboot without touching stock OEM ROM properties. |
+| **Auto Kernel Hardening on boot** | `On` | Automatically hides kernel logs (`dmesg_restrict=1`), hides kernel memory addresses (`kptr_restrict=2`), and locks `/data/adb` (`0700`) on every reboot. |
+| **Service AVC Interval (sec)** | `120` | How often (in seconds) the background guard checks kernel logs for sudden SELinux denial spikes. `120` seconds (2 minutes) is lightweight and battery-friendly. |
+| **Max Boot Failures** | `3` | How many failed/incomplete boots in a row before Bootloop Rescue steps in to save your device. |
+| **Rescue Mode** | `smart` | `smart` disables only newly installed or recently changed modules first (and automatically escalates to disabling all non-protected modules if boot still fails). `all` disables all non-protected modules immediately on the first rescue. |
+| **AVC Spike Threshold** | `60` | An `AVC` (`avc: denied`) is a SELinux permission denial logged by the kernel. A broken module can flood hundreds of denials. This sets how many *new* denials in one check interval count as a spike. |
+| **Auto-Disable on AVC Spike** | `Off` | When `On`, if new SELinux denials exceed the threshold, FlyKSU automatically disables newly added/changed modules (excluding Protected Modules). Keep `Off` for daily use so spikes are only logged to **Guard Log** without turning off modules unexpectedly. |
+| **Protected Modules** | `flyksu` | Comma-separated whitelist of module folder IDs (e.g. `flyksu,rezygisk`) that Bootloop/AVC Rescue will **never** disable. Leave as `flyksu` if unsure so Rescue can recover from any faulty module. |
+
 ---
 
 ## Bootloop & AVC Guard Flow

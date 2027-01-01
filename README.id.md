@@ -104,6 +104,19 @@ Menilai kebersihan sistem dengan skor 0–100 (Grade A–F) tanpa mengubah siste
 | **Overlay** | Memindai semua modul KSU untuk partisi mount, jumlah berkas, dan deteksi konflik berkas yang saling timpa antar modul aktif. | **Lewati Mount / Aktifkan Mount** (toggle per modul), **Profil Minimal** (`skip_mount` semua overlay), **Profil Penuh** (aktifkan semua overlay). Perubahan mount berlaku setelah reboot. |
 | **Pengaturan** | Mengubah `flyksu.conf` & `guard.conf` dengan validasi ketat serta melihat log terbaru. | **Simpan**, **Log Guard**, **Log Pantau**. |
 
+### Penjelasan Menu Pengaturan (Untuk Pemula)
+
+| Nama Opsi di WebUI | Disarankan | Arti Sederhana |
+| --- | --- | --- |
+| **Sinkron Properti Otomatis saat Boot** | `Aktif` | Otomatis memperbaiki properti berisiko tinggi (seperti jejak `twrp`/`eng`/`test-keys` di fingerprint bootimage) setiap kali HP menyala, tanpa mengganggu properti bawaan ROM. |
+| **Hardening Kernel Otomatis saat Boot** | `Aktif` | Otomatis memblokir aplikasi biasa membaca log kernel (`dmesg_restrict=1`), menyembunyikan alamat kernel (`kptr_restrict=2`), dan mengunci izin `/data/adb` (`0700`) setiap reboot. |
+| **Interval Cek AVC Servis (dtk)** | `120` | Jarak waktu (dalam detik) pengecekan latar belakang untuk mendeteksi lonjakan error SELinux. Nilai `120` detik (2 menit) sangat ringan dan hemat baterai. |
+| **Batas Gagal Boot** | `3` | Berapa kali HP gagal masuk sistem secara beruntun sebelum fitur Penyelamatan Bootloop (Rescue) otomatis bertindak. |
+| **Mode Penyelamatan** | `smart` | `smart` hanya mematikan modul yang baru dipasang/diubah dulu (dan otomatis naik ke tahap 2 mematikan semua modul lain jika masih bootloop). `all` langsung mematikan semua modul non-terlindungi sejak pertama kali Rescue aktif. |
+| **Ambang Lonjakan AVC** | `60` | `AVC` (`avc: denied`) adalah catatan penolakan izin SELinux di kernel. Modul bermasalah biasanya membanjiri log ini. Angka ini menentukan batas jumlah penolakan *baru* per interval yang dianggap lonjakan. |
+| **Nonaktifkan Otomatis saat Lonjakan AVC** | `Nonaktif` | Jika `Aktif`, saat penolakan SELinux baru melampaui ambang, FlyKSU otomatis menonaktifkan modul baru/berubah (kecuali Modul Terlindungi). Untuk pemakaian harian biarkan `Nonaktif` agar lonjakan hanya dicatat di **Log Guard** tanpa mematikan modul secara tiba-tiba. |
+| **Modul Terlindungi** | `flyksu` | Daftar pengecualian (whitelist) ID folder modul dipisah koma (contoh: `flyksu,rezygisk`) yang **tidak akan pernah dimatikan** oleh Rescue. Jika ragu, biarkan `flyksu` saja agar Rescue bebas mengamankan modul bermasalah apa pun. |
+
 ---
 
 ## Cara Kerja Proteksi Bootloop & AVC
