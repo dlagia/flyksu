@@ -5,7 +5,7 @@
 专为 `aarch64` Android 设备打造的纯 Rust（**零外部依赖 crate**）一体化 KernelSU 模块，完整兼容无 eBPF CO-RE/BTF 的 Linux `4.14` 内核。
 
 - 零 `/system` 挂载痕迹（启用 `skip_mount`）。
-- 单一精简 Android bionic 可执行文件（仅依赖系统 `libc.so` 与 `libdl.so`）。
+- 单一精简 16KB 页对齐 Android bionic 可执行文件（仅依赖系统 `libc.so` 与 `libdl.so`）。
 - 私有状态目录 `/data/adb/flyksu` 严格 `0700` 权限，所有配置/状态/日志均 `0600`。
 - 内置 6 标签页 KernelSU WebUI，支持 **EN / ID / 中文** 实时切换。
 
@@ -15,14 +15,14 @@
 
 - Root 管理器：**KernelSU**（推荐）、KernelSU-Next、APatch 或 Magisk v20.4+
 - 架构：**`arm64-v8a` (`aarch64`)**
-- 内核：**Linux 4.14+**（Android 9+）
+- 内核：**Linux 4.14–6.6+ GKI**（Android 9–16+，支持 16KB 页大小设备）
 
 ---
 
 ## 安装、升级与卸载
 
 ### 首次安装
-1. 从 [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest) 下载 `flyksu-v1.3.1-arm64.zip`。
+1. 从 [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest) 下载 `flyksu-v1.4.0-arm64.zip`。
 2. 在 KernelSU Manager 中刷入压缩包。
 3. 重启一次。
 
@@ -186,7 +186,7 @@ chmod +x build.sh
 ./build.sh
 ```
 
-编译产物位于 `dist/flyksu-v1.3.1-arm64.zip` 与 `dist/flyksu-v1.3.1-arm64.zip.sha256`。
+编译产物位于 `dist/flyksu-v1.4.0-arm64.zip` 与 `dist/flyksu-v1.4.0-arm64.zip.sha256`。
 
 ## 开源协议
 

@@ -5,7 +5,7 @@
 Modul KernelSU serba-ada yang ditulis 100% dalam **Pure Rust (`std`, tanpa crate eksternal)** untuk perangkat Android `aarch64`, termasuk kernel Linux `4.14` tanpa eBPF CO-RE/BTF.
 
 - Nol jejak overlay ke `/system` (`skip_mount` aktif).
-- 1 binary Android bionic statis/minimalis (hanya link `libc.so` + `libdl.so`).
+- 1 binary Android bionic minimalis berpenyelarasan 16KB page-size (hanya link `libc.so` + `libdl.so`).
 - Direktori state privat `0700` dan seluruh berkas config/state/log `0600` di `/data/adb/flyksu`.
 - WebUI KernelSU 6 tab bawaan dengan pilihan bahasa live **EN / ID / 中文**.
 
@@ -15,14 +15,14 @@ Modul KernelSU serba-ada yang ditulis 100% dalam **Pure Rust (`std`, tanpa crate
 
 - Manajer root: **KernelSU** (disarankan), KernelSU-Next, APatch, atau Magisk v20.4+
 - Arsitektur: **`arm64-v8a` (`aarch64`)**
-- Kernel: **Linux 4.14+** (Android 9+)
+- Kernel: **Linux 4.14–6.6+ GKI** (Android 9–16+, termasuk perangkat 16KB page-size)
 
 ---
 
 ## Instalasi, Update & Hapus Modul
 
 ### Instalasi Baru
-1. Unduh `flyksu-v1.3.1-arm64.zip` dari [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest).
+1. Unduh `flyksu-v1.4.0-arm64.zip` dari [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest).
 2. Flash zip melalui KernelSU Manager.
 3. Reboot 1x.
 
@@ -186,7 +186,7 @@ chmod +x build.sh
 ./build.sh
 ```
 
-Menghasilkan `dist/flyksu-v1.3.1-arm64.zip` dan `dist/flyksu-v1.3.1-arm64.zip.sha256`.
+Menghasilkan `dist/flyksu-v1.4.0-arm64.zip` dan `dist/flyksu-v1.4.0-arm64.zip.sha256`.
 
 ## Lisensi
 

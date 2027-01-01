@@ -139,13 +139,17 @@ fn is_stock_oem_ro_overlay(src: &str, opts: &str) -> bool {
     if lower.is_empty() {
         return false;
     }
-    // Every lowerdir layer must reside on a stock read-only OEM partition.
+    // Every lowerdir layer must reside on a stock read-only OEM/GKI partition.
     const STOCK_PREFIXES: &[&str] = &[
         "/system/",
         "/vendor/",
         "/product/",
         "/system_ext/",
         "/odm/",
+        "/system_dlkm/",
+        "/vendor_dlkm/",
+        "/odm_dlkm/",
+        "/apex/",
         "/mnt/vendor/mi_ext/",
         "/mi_ext/",
         "/my_",
@@ -221,6 +225,37 @@ pub fn scan_cmdline_text(cmdline: &str) -> Vec<String> {
                 }
                 _ => {}
             }
+        }
+    }
+    flags
+}
+
+/// Parse `/proc/bootconfig` lines formatted as `key = "value"` (Android 12+ / GKI 5.10+).
+pub fn scan_bootconfig_text(bootconfig: &str) -> Vec<String> {
+    let mut flags = Vec::new();
+    for line in bootconfig.lines() {
+        let Some((raw_k, raw_v)) = line.split_once('=') else {
+            continue;
+        };
+        let k = raw_k.trim();
+        let v = raw_v
+            .trim()
+            .trim_matches(|c| c == '"' || c == '\'')
+            .trim();
+        match k {
+            "androidboot.verifiedbootstate" if !v.is_empty() && v != "green" => {
+                flags.push(format!("{k}={v}"));
+            }
+            "androidboot.flash.locked" if !v.is_empty() && v != "1" => {
+                flags.push(format!("{k}={v}"));
+            }
+            "androidboot.vbmeta.device_state" if !v.is_empty() && v != "locked" => {
+                flags.push(format!("{k}={v}"));
+            }
+            "androidboot.selinux" if v == "permissive" => {
+                flags.push(format!("{k}={v}"));
+            }
+            _ => {}
         }
     }
     flags
@@ -624,6 +659,45 @@ pub fn run_audit() -> AuditReport {
             }
         }
     }
+    // 7b. Android 12+ / GKI 5.10+ /proc/bootconfig check (permission-aware)
+    if let Some(bootconfig) = read_trimmed("/proc/bootconfig") {
+        let bad_bc = scan_bootconfig_text(&bootconfig);
+        if !bad_bc.is_empty() {
+            let bc_mode = fs::metadata("/proc/bootconfig")
+                .map(|m| m.mode() & 0o777)
+                .unwrap_or(0o444);
+            let world_readable = (bc_mode & 0o004) != 0;
+            if !world_readable {
+                findings.push(Finding {
+                    id: "bootconfig_restricted".into(),
+                    category: "kernel".into(),
+                    severity: Severity::Pass,
+                    title: "/proc/bootconfig is restricted from non-root apps".into(),
+                    detail: format!("mode=0{:o}; root sees {}", bc_mode, bad_bc.join(", ")),
+                    hint: "Non-root apps cannot read /proc/bootconfig directly.".into(),
+                });
+            } else if susfs.is_some() {
+                findings.push(Finding {
+                    id: "bootconfig_unlocked_susfs".into(),
+                    category: "kernel".into(),
+                    severity: Severity::Low,
+                    title: "Bootloader state visible to root in /proc/bootconfig".into(),
+                    detail: format!("mode=0{:o}; {}", bc_mode, bad_bc.join(", ")),
+                    hint: "Verify SUSFS bootconfig spoof masks verifiedbootstate for non-root apps.".into(),
+                });
+            } else {
+                findings.push(Finding {
+                    id: "bootconfig_unlocked".into(),
+                    category: "kernel".into(),
+                    severity: Severity::Medium,
+                    title: "Bootloader/verifiedboot state visible in /proc/bootconfig".into(),
+                    detail: format!("mode=0{:o}; {}", bc_mode, bad_bc.join(", ")),
+                    hint: "Restrict /proc/bootconfig permissions or spoof via SUSFS/KSU patch.".into(),
+                });
+            }
+        }
+    }
+
     if let Some(kptr) = read_trimmed("/proc/sys/kernel/kptr_restrict") {
         if kptr == "0" {
             findings.push(Finding {
@@ -800,5 +874,21 @@ overlay /vendor overlay ro 0 0\n";
         p.clear();
         p.insert("init.svc.adbd".into(), "running".into());
         assert_eq!(is_adbd_active(&p).as_deref(), Some("init.svc.adbd=running"));
+    }
+
+    #[test]
+    fn detects_bootconfig_anomalies() {
+        let bc = "\
+androidboot.verifiedbootstate = \"orange\"\n\
+androidboot.flash.locked = \"0\"\n\
+androidboot.vbmeta.device_state = \"locked\"\n";
+        let hits = scan_bootconfig_text(bc);
+        assert_eq!(
+            hits,
+            vec![
+                "androidboot.verifiedbootstate=orange",
+                "androidboot.flash.locked=0"
+            ]
+        );
     }
 }

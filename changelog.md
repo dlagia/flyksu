@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.4.0
+- Added 16KB ELF page-size alignment (`-z max-page-size=16384`) for full Android 15/16+ 16KB page-size kernel compatibility.
+- Added permission-aware `/proc/bootconfig` audit check for Android 12+ / GKI 5.10–6.6+ kernels with EN/ID/ZH WebUI translations.
+- Extended stock read-only GKI partition prefixes (`/system_dlkm/`, `/vendor_dlkm/`, `/odm_dlkm/`, `/apex/`) in the overlay scanner.
+
 ## v1.3.1
 - Fixed `watch --interval` > 1s polling to honor the requested interval in 1-second interruptible slices.
 - Updated `flyksu status` to display `HIGH` vs total prop diffs and `guard status` CLI text to show `avc_delta` alongside total count.

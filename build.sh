@@ -9,8 +9,8 @@ OUT_ZIP="$DIST_DIR/flyksu-${VERSION}-arm64.zip"
 echo "[1/4] Running unit tests on host..."
 env -u CARGO_BUILD_TARGET cargo test --manifest-path "$ROOT_DIR/Cargo.toml"
 
-echo "[2/4] Building release binary..."
-export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=${ROOT_DIR}=/src --remap-path-prefix=${HOME}=/home"
+echo "[2/4] Building release binary (16KB page-size aligned for Android 15/16+)..."
+export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=${ROOT_DIR}=/src --remap-path-prefix=${HOME}=/home -C link-arg=-Wl,-z,max-page-size=16384"
 TARGET_ARG=()
 BIN_PATH="$ROOT_DIR/target/release/flyksu"
 if [ -n "${CARGO_BUILD_TARGET:-}" ]; then
@@ -24,7 +24,7 @@ if [ ! -f "$BIN_PATH" ]; then
   exit 1
 fi
 
-echo "[3/4] Inspecting ELF linkage..."
+echo "[3/4] Inspecting ELF linkage & 16KB LOAD alignment..."
 if command -v readelf >/dev/null 2>&1; then
   NEEDED="$(readelf -d "$BIN_PATH" | grep NEEDED || true)"
   echo "$NEEDED"
@@ -32,6 +32,7 @@ if command -v readelf >/dev/null 2>&1; then
     echo "ERROR: binary depends on non-system Termux library!" >&2
     exit 1
   fi
+  readelf -lW "$BIN_PATH" | grep -E '^\s*LOAD' || true
 fi
 
 echo "[4/4] Packaging KernelSU zip..."

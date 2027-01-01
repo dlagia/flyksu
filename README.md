@@ -5,7 +5,7 @@
 An all-in-one KernelSU module written 100% in **Pure Rust (`std`, zero external crates)** for `aarch64` Android devices, including Linux `4.14` kernels without eBPF CO-RE/BTF.
 
 - Zero `/system` overlay footprint (`skip_mount` enabled).
-- Single stripped Android bionic binary (`libc.so` + `libdl.so` only).
+- Single stripped 16KB-page-aligned Android bionic binary (`libc.so` + `libdl.so` only).
 - Private `0700` state directory and `0600` config/state/log files in `/data/adb/flyksu`.
 - Built-in 6-tab KernelSU WebUI with live **EN / ID / 中文** language switcher.
 
@@ -15,14 +15,14 @@ An all-in-one KernelSU module written 100% in **Pure Rust (`std`, zero external 
 
 - Root manager: **KernelSU** (recommended), KernelSU-Next, APatch, or Magisk v20.4+
 - Architecture: **`arm64-v8a` (`aarch64`)**
-- Kernel: **Linux 4.14+** (Android 9+)
+- Kernel: **Linux 4.14–6.6+ GKI** (Android 9–16+, including 16KB page-size devices)
 
 ---
 
 ## Installation, Upgrade & Uninstall
 
 ### Fresh Install
-1. Download `flyksu-v1.3.1-arm64.zip` from [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest).
+1. Download `flyksu-v1.4.0-arm64.zip` from [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest).
 2. Flash the zip in KernelSU Manager.
 3. Reboot once.
 
@@ -186,7 +186,7 @@ chmod +x build.sh
 ./build.sh
 ```
 
-Outputs `dist/flyksu-v1.3.1-arm64.zip` and `dist/flyksu-v1.3.1-arm64.zip.sha256`.
+Outputs `dist/flyksu-v1.4.0-arm64.zip` and `dist/flyksu-v1.4.0-arm64.zip.sha256`.
 
 ## License
 
