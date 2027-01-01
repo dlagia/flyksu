@@ -129,6 +129,34 @@ flyksu logs --source guard|watch --tail 50
 
 ---
 
+## Cara Memperbaiki Temuan Deteksi (Cepat & Efisien)
+
+Gunakan tabel ini untuk menyelesaikan setiap peringatan pada tab **Audit** maupun **Overlay**:
+
+| Temuan / ID | Tingkat | Cara Fix Tepat & Efisien |
+| --- | --- | --- |
+| `props_fp_leaked` (`twrp`/`eng`/`test-keys` di fingerprint partisi) | `TINGGI` | Buka **Properti -> Sinkronkan** (`flyksu props sync --apply`). Aktifkan **Sinkron Properti Otomatis saat Boot** di **Pengaturan -> Simpan** agar permanen tiap reboot. |
+| `props_security_mismatch` (`ro.debuggable`, `ro.boot.flash.locked`, dll.) | `TINGGI` | Buka **Properti -> Sinkronkan** (`flyksu props sync --apply`). Tambahkan aturan khusus di `/data/adb/flyksu/props.conf` bila perlu. |
+| `selinux_permissive` (SELinux Permissive) | `KRITIS` | Kembalikan ke Enforcing (`su -c setenforce 1`), cari modul yang memaksa Permissive, lalu ganti dengan aturan `sepolicy.rule` yang benar. |
+| `data_adb_world` (izin `/data/adb` bukan `0700`) | `TINGGI` | Buka **Audit -> Hardening** (`flyksu harden --apply`) dan aktifkan **Hardening Kernel Otomatis saat Boot** di **Pengaturan**. |
+| `dmesg_unrestricted` / `kptr_exposed` | `RENDAH` | Buka **Audit -> Hardening** (`flyksu harden --apply`) untuk mengatur `dmesg_restrict=1` & `kptr_restrict=2`, lalu aktifkan **Hardening Kernel Otomatis saat Boot**. |
+| `mounts_exposed` / `mounts_exposed_susfs` | `TINGGI`–`RENDAH` | Buka **Overlay** -> tekan **Lewati Mount** pada modul yang tidak butuh overlay `/system` (atau pakai **Profil Minimal**) -> reboot. Pastikan **Unmount modules by default** di KernelSU aktif (plus SUSFS hide-mount jika kernel mendukung). |
+| `fs_su_exposed` (jejak `su`/`ksud`/`.magisk`) | `TINGGI` | Hapus sisa file di `/data/local/tmp`, bersihkan symlink `su` lama, dan batasi daftar izin root KernelSU hanya ke aplikasi tepercaya. |
+| `tmp_artifacts_found` (alat debug di `/data/local/tmp`) | `SEDANG` | Hapus berkas sisa `ksud`, `magisk*`, `frida*`, `strace`, `gdbserver`, atau `busybox` di `/data/local/tmp`. |
+| `cmdline_unlocked` / `cmdline_unlocked_susfs` | `SEDANG`–`RENDAH` | Batasi izin `/proc/cmdline` (`0440`) atau aktifkan spoof `cmdline` level kernel di pengelola SUSFS/KSU. Jika izin sudah `0440`, app non-root tidak bisa membacanya dan Audit menjadi `AMAN`. |
+| `adb_active` (USB Debugging aktif) | `RENDAH` | Matikan **USB Debugging** di **Opsi Pengembang** Android saat sedang tidak dipakai debugging. |
+| `tracefs_active` (`tracing_on=1`) | `RENDAH` | Matikan perekaman trace kernel: `su -c 'echo 0 > /sys/kernel/tracing/tracing_on'`. |
+| `env_leaked` (`LD_PRELOAD` / `PATH` global) | `TINGGI`–`RENDAH` | Hapus ekspor `LD_PRELOAD` atau `/data/adb` dari skrip init global atau modul pemicunya. |
+| **Konflik Mount** (tab Overlay) | `BENTROK` | Dua modul aktif menimpa berkas target yang sama. Tekan **Lewati Mount** pada salah satu modul (atau nonaktifkan) lalu reboot. |
+
+### Jalur Tercepat Menuju 100/100 (Grade A)
+1. **Pengaturan**: aktifkan **Sinkron Properti Otomatis saat Boot** + **Hardening Kernel Otomatis saat Boot** -> **Simpan**.
+2. **Properti**: tekan **Sinkronkan**.
+3. **Audit**: tekan **Hardening**.
+4. Matikan **USB Debugging** setelah selesai debugging, jaga `/data/local/tmp` tetap bersih, dan minimalkan overlay aktif di tab **Overlay**.
+
+---
+
 ## Pertanyaan Umum (FAQ)
 
 **Apakah perlu hapus modul lama sebelum update?**

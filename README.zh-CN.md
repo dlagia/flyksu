@@ -129,6 +129,34 @@ flyksu logs --source guard|watch --tail 50
 
 ---
 
+## 检测项快速修复指南
+
+对照下表即可高效修复 **检测** 与 **挂载** 页中的所有警告项：
+
+| 检测项 / ID | 级别 | 精准修复方案 |
+| --- | --- | --- |
+| `props_fp_leaked`（分区指纹含 `twrp`/`eng`/`test-keys`） | `高` | 打开 **属性 -> 立即同步**（`flyksu props sync --apply`），并在 **设置** 开启 **开机自动同步属性 -> 保存** 以持久生效。 |
+| `props_security_mismatch`（`ro.debuggable`、`ro.boot.flash.locked` 等） | `高` | 打开 **属性 -> 立即同步**（`flyksu props sync --apply`）；如有特殊需求可在 `/data/adb/flyksu/props.conf` 添加自定义规则。 |
+| `selinux_permissive`（SELinux 处于宽容模式） | `严重` | 切回强制模式（`su -c setenforce 1`），排查将 SELinux 设为宽容的模块并改用正确的 `sepolicy.rule`。 |
+| `data_adb_world`（`/data/adb` 权限非 `0700`） | `高` | 打开 **检测 -> 一键加固**（`flyksu harden --apply`），并在 **设置** 开启 **开机自动内核加固**。 |
+| `dmesg_unrestricted` / `kptr_exposed` | `低` | 打开 **检测 -> 一键加固**（`flyksu harden --apply`）应用 `dmesg_restrict=1` 与 `kptr_restrict=2`，并开启 **开机自动内核加固**。 |
+| `mounts_exposed` / `mounts_exposed_susfs` | `高`–`低` | 打开 **挂载** -> 对无需修改 `/system` 的模块点击 **跳过挂载**（或应用 **极简配置**）-> 重启；保持 KernelSU **默认卸载模块** 开启（如内核支持 SUSFS，同时开启隐藏挂载）。 |
+| `fs_su_exposed`（残留 `su`/`ksud`/`.magisk` 路径） | `高` | 清理 `/data/local/tmp` 残留文件，移除旧式 `su` 软链接，仅授予可信应用 KernelSU root 权限。 |
+| `tmp_artifacts_found`（`/data/local/tmp` 残留调试工具） | `中` | 删除 `/data/local/tmp` 中不再使用的 `ksud`、`magisk*`、`frida*`、`strace`、`gdbserver` 或 `busybox`。 |
+| `cmdline_unlocked` / `cmdline_unlocked_susfs` | `中`–`低` | 收紧 `/proc/cmdline` 权限（`0440`）或在 SUSFS/KSU 管理器中启用内核级 `cmdline` 伪装。权限为 `0440` 时普通应用无法读取，检测项自动显示 `通过`。 |
+| `adb_active`（USB 调试已开启） | `低` | 非调试时在系统 **开发者选项** 中关闭 **USB 调试**。 |
+| `tracefs_active`（`tracing_on=1`） | `低` | 关闭内核跟踪：`su -c 'echo 0 > /sys/kernel/tracing/tracing_on'`。 |
+| `env_leaked`（全局 `LD_PRELOAD` / `PATH` 泄漏） | `高`–`低` | 移除全局 init 脚本或相关模块中导出的 `LD_PRELOAD` 或 `/data/adb`。 |
+| **挂载冲突**（挂载页） | `重叠` | 两个活跃模块修改了同一目标文件；在 **挂载** 页对其中一个点击 **跳过挂载**（或禁用）后重启。 |
+
+### 最快达到 100/100（A 级）的步骤
+1. **设置**：开启 **开机自动同步属性** + **开机自动内核加固** -> **保存**。
+2. **属性**：点击 **立即同步**。
+3. **检测**：点击 **一键加固**。
+4. 调试结束后关闭 **USB 调试**，保持 `/data/local/tmp` 整洁，并在 **挂载** 页精简活跃覆盖挂载。
+
+---
+
 ## 常见问题（FAQ）
 
 **升级时需要先卸载旧版本吗？**

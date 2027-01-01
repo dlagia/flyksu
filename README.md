@@ -129,6 +129,34 @@ flyksu logs --source guard|watch --tail 50
 
 ---
 
+## Fixing Audit Findings (Quick Remediation Guide)
+
+Use this table to resolve every warning shown in the **Audit** or **Overlay** tab efficiently:
+
+| Finding / ID | Severity | Exact Fix |
+| --- | --- | --- |
+| `props_fp_leaked` (`twrp`/`eng`/`test-keys` in partition fingerprint) | `HIGH` | Open **Props -> Sync Now** (`flyksu props sync --apply`). Enable **Auto Props Sync on boot** in **Settings -> Save** so it persists across reboots. |
+| `props_security_mismatch` (`ro.debuggable`, `ro.boot.flash.locked`, etc.) | `HIGH` | Open **Props -> Sync Now** (`flyksu props sync --apply`). Add custom rules in `/data/adb/flyksu/props.conf` if needed. |
+| `selinux_permissive` (SELinux Permissive) | `CRITICAL` | Switch back to Enforcing (`su -c setenforce 1`), find which module disables SELinux, and replace it with proper `sepolicy.rule` entries. |
+| `data_adb_world` (`/data/adb` mode not `0700`) | `HIGH` | Open **Audit -> Harden** (`flyksu harden --apply`) and enable **Auto Kernel Hardening on boot** in **Settings**. |
+| `dmesg_unrestricted` / `kptr_exposed` | `LOW` | Open **Audit -> Harden** (`flyksu harden --apply`) to set `dmesg_restrict=1` and `kptr_restrict=2`, then enable **Auto Kernel Hardening on boot**. |
+| `mounts_exposed` / `mounts_exposed_susfs` | `HIGH`–`LOW` | Open **Overlay** -> tap **Skip Mount** on modules that do not need `/system` overlays (or apply **Minimal Profile**) -> reboot. Keep KernelSU **Unmount modules by default** enabled (plus SUSFS mount-hide if supported). |
+| `fs_su_exposed` (stray `su`/`ksud`/`.magisk` paths) | `HIGH` | Delete stray files in `/data/local/tmp`, remove legacy `su` symlinks, and keep KernelSU root allowlist strictly to trusted apps. |
+| `tmp_artifacts_found` (debug tools in `/data/local/tmp`) | `MEDIUM` | Clean up unused `ksud`, `magisk*`, `frida*`, `strace`, `gdbserver`, or `busybox` files from `/data/local/tmp`. |
+| `cmdline_unlocked` / `cmdline_unlocked_susfs` | `MEDIUM`–`LOW` | Restrict `/proc/cmdline` (`0440`) or enable kernel-level `cmdline` spoofing in your SUSFS/KSU kernel manager. When mode is `0440`, non-root apps cannot read it and Audit reports `PASS`. |
+| `adb_active` (USB Debugging active) | `LOW` | Turn off **USB Debugging** in Android **Developer Options** when not actively debugging. |
+| `tracefs_active` (`tracing_on=1`) | `LOW` | Disable kernel tracing: `su -c 'echo 0 > /sys/kernel/tracing/tracing_on'`. |
+| `env_leaked` (`LD_PRELOAD` / global `PATH`) | `HIGH`–`LOW` | Remove `LD_PRELOAD` or `/data/adb` exports from global init scripts or offending modules. |
+| **Overlay Mount Conflict** (Overlay tab) | `OVERLAP` | Two active modules modify the same target file. Tap **Skip Mount** on one module (or disable it) and reboot. |
+
+### Fastest Path to 100/100 (Grade A)
+1. **Settings**: enable **Auto Props Sync on boot** + **Auto Kernel Hardening on boot** -> **Save**.
+2. **Props**: tap **Sync Now**.
+3. **Audit**: tap **Harden**.
+4. Turn off **USB Debugging** when done debugging, keep `/data/local/tmp` clean, and minimize active overlays in **Overlay**.
+
+---
+
 ## FAQ
 
 **Do I need to uninstall the old version before updating?**
