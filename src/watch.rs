@@ -301,7 +301,14 @@ pub fn handle_watch(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String> 
         while start.elapsed() < Duration::from_secs(duration_secs)
             && !STOP_REQUESTED.load(Ordering::SeqCst)
         {
-            thread::sleep(Duration::from_secs(interval_secs.min(1)));
+            for _ in 0..interval_secs {
+                if STOP_REQUESTED.load(Ordering::SeqCst)
+                    || start.elapsed() >= Duration::from_secs(duration_secs)
+                {
+                    break;
+                }
+                thread::sleep(Duration::from_secs(1));
+            }
             if STOP_REQUESTED.load(Ordering::SeqCst) {
                 break;
             }

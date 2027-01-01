@@ -503,14 +503,15 @@ pub fn handle_guard(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String> 
                 println!("{}", out.to_json_string());
             } else {
                 println!(
-                    "FlyKSU Guard Status | boot_count={}/{} | wave={} | mode={} | rescues={} | last_avc={}/{}",
+                    "FlyKSU Guard Status | boot_count={}/{} | wave={} | mode={} | rescues={} | avc_delta={}/{} (total={})",
                     state.boot_count,
                     gcfg.max_boot_failures,
                     state.consecutive_rescues,
                     gcfg.rescue_mode,
                     state.rescue_triggers,
-                    state.last_avc_count,
-                    gcfg.avc_threshold
+                    state.last_avc_delta,
+                    gcfg.avc_threshold,
+                    state.last_avc_count
                 );
                 println!("  protected      : {}", protected.join(", "));
                 println!(

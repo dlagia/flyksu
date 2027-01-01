@@ -64,12 +64,15 @@ fn handle_status(cfg: &RuntimeConfig) -> Result<(), String> {
         .filter(|m| !m.disabled && !m.skip_mount && m.file_count > 0)
         .count();
 
+    let high_mismatches = mismatches.iter().filter(|m| m.severity == "HIGH").count();
+
     if cfg.json {
         let out = JsonVal::obj()
             .str("version", VERSION)
             .str("kernel", &audit_rep.kernel)
             .uint("audit_score", audit_rep.score as u64)
             .str("audit_grade", audit_rep.grade)
+            .uint("prop_high_mismatches", high_mismatches as u64)
             .uint("prop_mismatches", mismatches.len() as u64)
             .uint("boot_count", guard_state.boot_count as u64)
             .uint("max_boot_failures", guard_cfg.max_boot_failures as u64)
@@ -87,7 +90,11 @@ fn handle_status(cfg: &RuntimeConfig) -> Result<(), String> {
         "  Audit   : {}/100 (Grade {})",
         audit_rep.score, audit_rep.grade
     );
-    println!("  Props   : {} mismatch(es)", mismatches.len());
+    println!(
+        "  Props   : {} high / {} total",
+        high_mismatches,
+        mismatches.len()
+    );
     println!(
         "  Guard   : boot_count={}/{} | rescues={} | mode={}",
         guard_state.boot_count,

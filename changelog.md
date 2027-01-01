@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.3.1
+- Fixed `watch --interval` > 1s polling to honor the requested interval in 1-second interruptible slices.
+- Updated `flyksu status` to display `HIGH` vs total prop diffs and `guard status` CLI text to show `avc_delta` alongside total count.
+
 ## v1.3.0
 - Added `flyksu harden [--apply]` command, 1-tap WebUI Harden button, and opt-in `auto_kernel_harden` boot setting (`dmesg_restrict=1`, `kptr_restrict=2`, `/data/adb` `0700`).
 - Added USB Debugging (`adbd`) state check to `audit` (`adb_active` / `adb_inactive`) with EN/ID/ZH localization.
