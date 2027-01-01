@@ -49,6 +49,48 @@
 
 ---
 
+## 各功能模块详解
+
+### 1. 系统检测 (`flyksu audit`)
+只读方式全面评估系统状态并输出 0–100 评分（A–F 级）：
+- **内核与启动**：检测 `SUSFS`、检查 `/proc/cmdline` 与 `/proc/bootconfig`（区分 `0440`/`0400` 权限）、`kernel.kptr_restrict`、`kernel.dmesg_restrict` 及活跃 `tracefs`（`tracing_on=1`）。
+- **挂载表**：检查 `/proc/mounts` 中的 root/模块/可写覆盖挂载，同时自动排除原厂只读 OEM/GKI 分区（`mi_ext`、`pangu`、`my_*`、`*_dlkm`、`apex`）。
+- **SELinux 与文件系统**：确认 SELinux 为 `Enforcing`，检查 `/data/adb`（`0700`），检测残留 `su`/Magisk 路径（兼容 KernelSU 虚拟 `/system/bin/su`），并扫描 `/data/local/tmp` 残留调试工具（`frida*`、`ksud`、`strace` 等）。
+- **属性与环境**：校验核心启动安全属性，识别分区指纹中的 Recovery/调试标记（`twrp`、`eng`、`userdebug`、`test-keys`），检测 USB 调试（`adbd`）与 `LD_PRELOAD` 泄漏。
+
+### 2. 属性一致性 (`flyksu props`)
+- 扫描 `ro.build.fingerprint`、`ro.system.*`、`ro.vendor.*`、`ro.product.*`、`ro.odm.*`、`ro.bootimage.*` 及启动安全属性。
+- 将真实风险项（`twrp`/`eng`/`test-keys`、不安全启动标志、`props.conf` 自定义规则）标记为 **`高` (`HIGH`)**，将原厂跨分区常规差异（如小米 `missi`）标记为 **`提示` (`INFO`)**。
+- **安全同步 (`props sync --apply`)** 仅通过 `resetprop -n` 修复 `HIGH` 项，不破坏原厂系统行为（附加 `--all` 可一并同步 `INFO`）。
+
+### 3. 安全内核加固 (`flyksu harden`)
+- 支持手动或开机自动（`auto_kernel_harden=true`）应用三项零副作用加固：
+  - `kernel.dmesg_restrict=1`（阻止普通应用读取内核日志）。
+  - `kernel.kptr_restrict=2`（隐藏 `/proc/kallsyms` 内核符号地址）。
+  - `chmod 0700 /data/adb`（收紧目录权限防止非授权遍历）。
+
+### 4. 4.14–6.6+ 轻量监控 (`flyksu watch`)
+- 全兼容 Linux `4.14` 至 `6.6+`，无需 eBPF CO-RE/BTF。
+- 对比 `/proc/<pid>/mountinfo` 增删变化，解析并聚合 `dmesg`/`logcat` 中的 `avc: denied`，支持可选按 PID 过滤的 `tracefs` 捕获，带 RAII 与 `SIGINT`/`SIGTERM` 保护（退出必恢复 `tracing_on=0`）。
+- 自动轮转写入 `/data/adb/flyksu/watch.jsonl`（`0600`）。
+
+### 5. 防卡米与 AVC 防护 (`flyksu guard`)
+- **两阶段防卡米**：在 `post-fs-data` 累加启动计数并在 `boot-completed` 清零。第一阶段 (`smart`) 仅禁用新增/变更模块；若仍无法开机，第二阶段 (`all-escalated`) 自动禁用全部非保护模块。
+- **受保护模块 (`protected_modules`)**：救砖白名单（逗号分隔模块 ID，如 `flyksu,rezygisk`），列表中的模块**永远不会被救砖禁用**（`flyksu` 始终自动包含；不确定时保持默认 `flyksu` 即可）。
+- **一键恢复 (`guard recover`)**：恢复所有被救砖禁用的模块。
+- **AVC 增量监控**：单实例 `service.sh` 按周期检测新增 **AVC 增量**（`avc_delta`，兼容环形缓冲区回绕），避免长时间开机累计误报。
+
+### 6. 选择性挂载管理 (`flyksu overlay`)
+- 列出全部 KSU 模块的可挂载分区（`system`、`vendor`、`product`、`system_ext`、`odm`）、文件数量及当前状态（防符号链接死循环）。
+- **冲突检测**：精准定位被两个及以上活跃模块同时覆盖的目标文件。
+- **开关与配置**：支持单模块切换 `skip_mount` 或一键切换配置（`stealth` 跳过全部挂载、`full` 启用全部挂载或自定义配置）。
+
+### 7. 配置与日志 (`flyksu config` / `flyksu logs`)
+- 对 `flyksu.conf` 与 `guard.conf` 进行严格白名单和范围校验，以 `0600` 权限原子写入。
+- 有界读取 `guard.log` 与 `watch.jsonl` 末尾日志（单次最多 200 行）。
+
+---
+
 ## WebUI 使用说明（6 标签页）
 
 > **说明：** 右上角 **刷新** 按钮仅用于重新扫描当前页面数据，**不会**重启手机。

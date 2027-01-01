@@ -49,6 +49,48 @@ Modul KernelSU serba-ada yang ditulis 100% dalam **Pure Rust (`std`, tanpa crate
 
 ---
 
+## Penjelasan Rinci Setiap Fungsi
+
+### 1. Audit (`flyksu audit`)
+Menilai kebersihan sistem dengan skor 0–100 (Grade A–F) tanpa mengubah sistem:
+- **Kernel & Boot**: mendeteksi `SUSFS`, memeriksa `/proc/cmdline` dan `/proc/bootconfig` (peka izin `0440`/`0400`), `kernel.kptr_restrict`, `kernel.dmesg_restrict`, serta `tracefs` aktif (`tracing_on=1`).
+- **Mount**: memeriksa `/proc/mounts` untuk overlay root/modul/writable sambil mengabaikan partisi stok read-only bawaan OEM/GKI (`mi_ext`, `pangu`, `my_*`, `*_dlkm`, `apex`).
+- **SELinux & Sistem Berkas**: memastikan SELinux `Enforcing`, memeriksa izin `/data/adb` (`0700`), mendeteksi sisa path `su`/Magisk (peka terhadap `/system/bin/su` virtual KernelSU), serta memindai `/data/local/tmp` dari alat debug sisa (`frida*`, `ksud`, `strace`, dll.).
+- **Properti & Environment**: memverifikasi flag verified-boot inti, menangkap tag recovery/debug (`twrp`, `eng`, `userdebug`, `test-keys`) pada fingerprint partisi, mengecek USB Debugging (`adbd`), dan menandai kebocoran `LD_PRELOAD`.
+
+### 2. Konsistensi Properti (`flyksu props`)
+- Memindai `ro.build.fingerprint`, `ro.system.*`, `ro.vendor.*`, `ro.product.*`, `ro.odm.*`, `ro.bootimage.*`, dan properti keamanan boot.
+- Memisahkan leak nyata (`twrp`/`eng`/`test-keys`, flag boot tidak aman, aturan kustom `props.conf`) sebagai **`TINGGI` (`HIGH`)** dari variasi normal bawaan OEM (misal Xiaomi `missi`) sebagai **`INFO`**.
+- **Sinkronisasi Aman (`props sync --apply`)** hanya memperbaiki item `HIGH` lewat `resetprop -n` agar perilaku bawaan ROM tetap utuh (`--all` bila ingin menyamakan `INFO` juga).
+
+### 3. Hardening Kernel Aman (`flyksu harden`)
+- Menerapkan 3 pengaturan keamanan berisiko nol secara manual atau otomatis saat boot (`auto_kernel_harden=true`):
+  - `kernel.dmesg_restrict=1` (mencegah aplikasi non-root membaca log kernel).
+  - `kernel.kptr_restrict=2` (menyembunyikan alamat simbol kernel di `/proc/kallsyms`).
+  - `chmod 0700 /data/adb` (mencegah akses direktori tanpa hak akses).
+
+### 4. Pemantau Kernel 4.14–6.6+ (`flyksu watch`)
+- Bekerja dari Linux `4.14` hingga `6.6+` tanpa perlu eBPF CO-RE/BTF.
+- Melacak perubahan `/proc/<pid>/mountinfo`, mengekstrak & mengelompokkan `avc: denied` dari `dmesg`/`logcat`, serta mendukung capture `tracefs` per PID dengan pelindung RAII + `SIGINT`/`SIGTERM` (selalu mematikan `tracing_on=0` saat keluar).
+- Menyimpan snapshot ke `/data/adb/flyksu/watch.jsonl` (`0600`) dengan rotasi ukuran terbatas.
+
+### 5. Proteksi Bootloop & AVC (`flyksu guard`)
+- **Rescue Bootloop 2-Tahap**: menghitung gagal boot di `post-fs-data` dan mereset di `boot-completed`. Tahap 1 (`smart`) hanya menonaktifkan modul baru/berubah; Tahap 2 (`all-escalated`) menonaktifkan semua modul non-terlindungi jika masih gagal boot.
+- **Modul Terlindungi (`protected_modules`)**: daftar pengecualian (whitelist) ID modul dipisah koma (misal `flyksu,rezygisk`) agar **tidak pernah dinonaktifkan** oleh Rescue (`flyksu` selalu masuk otomatis; jika ragu biarkan default `flyksu` agar Rescue bisa mengamankan semua modul bermasalah).
+- **Pemulihan 1-Klik (`guard recover`)**: mengaktifkan kembali seluruh modul yang sempat dinonaktifkan oleh Rescue.
+- **Monitor Delta AVC**: `service.sh` tunggal di latar memeriksa **penambahan AVC baru** per interval (`avc_delta`, aman saat ring-buffer penuh) terhadap `avc_threshold` sehingga tidak false-positive saat uptime lama.
+
+### 6. Manajer Overlay Selektif (`flyksu overlay`)
+- Mendata setiap modul KSU: partisi mount (`system`, `vendor`, `product`, `system_ext`, `odm`), jumlah berkas, dan status aktif/skip/nonaktif (aman dari symlink loop).
+- **Detektor Konflik**: menandai jalur berkas yang ditimpa secara bersamaan oleh 2 atau lebih modul aktif.
+- **Toggle & Profil**: ubah `skip_mount` per modul atau terapkan profil (`stealth` = lewati semua overlay, `full` = aktifkan semua overlay, atau profil kustom).
+
+### 7. Konfigurasi & Log (`flyksu config` / `flyksu logs`)
+- Validasi allowlist + rentang nilai ketat untuk `flyksu.conf` dan `guard.conf` dengan penulisan atomik `0600`.
+- Pembaca log ekor terbatas untuk `guard.log` dan `watch.jsonl` (maks 200 baris per permintaan).
+
+---
+
 ## Panduan WebUI (6 Tab)
 
 > **Catatan:** Tombol **Muat Ulang** di pojok kanan atas berfungsi untuk **refresh/memindai ulang data tab aktif**, **bukan** untuk restart/reboot HP.

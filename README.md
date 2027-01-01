@@ -49,6 +49,48 @@ An all-in-one KernelSU module written 100% in **Pure Rust (`std`, zero external 
 
 ---
 
+## Detailed Feature Breakdown
+
+### 1. Audit (`flyksu audit`)
+Evaluates device hygiene with a 0–100 score (Grade A–F) without altering the system:
+- **Kernel & Boot**: detects `SUSFS`, checks `/proc/cmdline` and `/proc/bootconfig` (permission-aware for `0440`/`0400`), `kernel.kptr_restrict`, `kernel.dmesg_restrict`, and active `tracefs` (`tracing_on=1`).
+- **Mounts**: inspects `/proc/mounts` for root/module/writable overlays while ignoring stock read-only OEM/GKI partitions (`mi_ext`, `pangu`, `my_*`, `*_dlkm`, `apex`).
+- **SELinux & Filesystem**: confirms SELinux `Enforcing`, checks `/data/adb` (`0700`), detects stray `su`/Magisk paths (context-aware for KernelSU virtual `/system/bin/su`), and scans `/data/local/tmp` for leftover debug tools (`frida*`, `ksud`, `strace`, etc.).
+- **Props & Environment**: verifies core verified-boot flags, catches leaked recovery/debug tags (`twrp`, `eng`, `userdebug`, `test-keys`) in partition fingerprints, checks USB Debugging (`adbd`), and flags `LD_PRELOAD` leaks.
+
+### 2. Property Consistency (`flyksu props`)
+- Scans `ro.build.fingerprint`, `ro.system.*`, `ro.vendor.*`, `ro.product.*`, `ro.odm.*`, `ro.bootimage.*`, and verified-boot properties.
+- Classifies real leaks (`twrp`/`eng`/`test-keys`, insecure boot flags, custom `props.conf` rules) as **`HIGH`** and normal OEM cross-partition strings (e.g. Xiaomi `missi`) as **`INFO`**.
+- **Safe Sync (`props sync --apply`)** fixes only `HIGH` items via `resetprop -n` so stock OEM ROM behavior stays intact (`--all` opts into `INFO` diffs).
+
+### 3. Safe Kernel Hardening (`flyksu harden`)
+- Applies three low-risk, high-signal hardening settings on demand or at boot (`auto_kernel_harden=true`):
+  - `kernel.dmesg_restrict=1` (blocks non-root apps from reading kernel logs).
+  - `kernel.kptr_restrict=2` (hides kernel symbol addresses in `/proc/kallsyms`).
+  - `chmod 0700 /data/adb` (blocks unprivileged traversal).
+
+### 4. Kernel 4.14–6.6+ Watcher (`flyksu watch`)
+- Works across Linux `4.14` through `6.6+` without requiring eBPF CO-RE/BTF.
+- Tracks `/proc/<pid>/mountinfo` additions/removals, extracts and groups `avc: denied` lines from `dmesg`/`logcat`, and supports optional PID-filtered `tracefs` capture protected by an RAII + `SIGINT`/`SIGTERM` guard (always restores `tracing_on=0` on exit).
+- Stores snapshots in bounded, auto-rotating `/data/adb/flyksu/watch.jsonl` (`0600`).
+
+### 5. Bootloop & AVC Guard (`flyksu guard`)
+- **Two-wave Bootloop Rescue**: counts incomplete boots at `post-fs-data` and resets at `boot-completed`. Wave 1 (`smart`) disables only newly added/modified modules; Wave 2 (`all-escalated`) disables all non-protected modules if boot still fails.
+- **Protected Modules**: whitelist of module IDs (comma-separated, e.g. `flyksu,rezygisk`) that Rescue will **never** disable (`flyksu` is always protected; leave default `flyksu` if unsure so Rescue can recover from any bad module).
+- **One-Tap Recovery (`guard recover`)**: re-enables all modules disabled by Rescue.
+- **AVC Delta Monitor**: single-instance background `service.sh` checks **new** AVC denials per interval (`avc_delta`, ring-buffer wrap safe) against `avc_threshold` to avoid uptime false alarms.
+
+### 6. Selective Overlay Manager (`flyksu overlay`)
+- Lists every KSU module's mountable partitions (`system`, `vendor`, `product`, `system_ext`, `odm`), file count, and active/skipped/disabled status (symlink-loop safe).
+- **Conflict Detector**: highlights exact file paths modified by 2 or more active modules at the same time.
+- **Toggle & Profiles**: toggles `skip_mount` per module or switches profiles (`stealth` = skip all overlays, `full` = enable all overlays, or custom saved profiles).
+
+### 7. Config & Logs (`flyksu config` / `flyksu logs`)
+- Strict allowlist + type/range validation for `flyksu.conf` and `guard.conf` with atomic `0600` writes.
+- Bounded tail log reader for `guard.log` and `watch.jsonl` (max 200 lines per query).
+
+---
+
 ## WebUI Guide (6 Tabs)
 
 > **Note:** The top-right **Refresh** button re-scans the active tab; it does **not** reboot your device.
