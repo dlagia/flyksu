@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.1.2
+- Localized all dynamic Audit findings (titles, hints, categories, severity badges), Props reasons/groups, Guard metadata, and Overlay state labels consistently across English (`EN`), Bahasa Indonesia (`ID`), and Simplified Chinese (`中文`).
+- Added `reason_id` to `props` JSON output and distinct `mounts_exposed_susfs` ID in `audit` JSON output.
+
 ## v1.1.1
 - Fixed `service.sh` PID tracking (`$!` instead of parent `$$`) and added `/proc/<pid>/cmdline` check to prevent PID reuse collisions after reboot.
 - Made `audit` context-aware for `u:r:ksu` root shells (no false penalty on KernelSU virtual `/system/bin/su` or root shell `PATH`) and added partition fingerprint leak detection (`twrp`/`eng`/`userdebug`/`test-keys`).

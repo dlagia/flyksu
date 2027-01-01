@@ -267,7 +267,11 @@ pub fn run_audit() -> AuditReport {
                     "Use `flyksu overlay list` to inspect noisy modules and enable skip_mount where unneeded."
                 };
                 findings.push(Finding {
-                    id: "mounts_exposed".into(),
+                    id: if susfs.is_some() {
+                        "mounts_exposed_susfs".into()
+                    } else {
+                        "mounts_exposed".into()
+                    },
                     category: "mounts".into(),
                     severity: sev,
                     title: format!("{} mount overlay entries observed", hits.len()),

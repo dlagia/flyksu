@@ -8,6 +8,7 @@ pub struct PropMismatch {
     pub key: String,
     pub group: String,
     pub severity: &'static str, // "HIGH" (safe auto-sync) | "INFO" (OEM cross-partition diff)
+    pub reason_id: &'static str,
     pub current: String,
     pub expected: String,
     pub reason: String,
@@ -84,29 +85,32 @@ const IDENTITY_GROUPS: &[(&str, &[&str])] = &[
     ),
 ];
 
-const SECURITY_DEFAULTS: &[(&str, &str, &str)] = &[
-    ("ro.build.type", "user", "Build type should be user"),
-    ("ro.build.tags", "release-keys", "Build tags should be release-keys"),
-    ("ro.debuggable", "0", "Debuggable flag should be 0"),
-    ("ro.secure", "1", "Secure flag should be 1"),
+const SECURITY_DEFAULTS: &[(&str, &str, &str, &str)] = &[
+    ("ro.build.type", "user", "sec_build_type", "Build type should be user"),
+    ("ro.build.tags", "release-keys", "sec_build_tags", "Build tags should be release-keys"),
+    ("ro.debuggable", "0", "sec_debuggable", "Debuggable flag should be 0"),
+    ("ro.secure", "1", "sec_secure", "Secure flag should be 1"),
     (
         "ro.boot.verifiedbootstate",
         "green",
+        "sec_verifiedboot",
         "Verified boot state should be green",
     ),
     (
         "ro.boot.flash.locked",
         "1",
+        "sec_flash_locked",
         "Bootloader flash lock state should be 1",
     ),
     (
         "ro.boot.vbmeta.device_state",
         "locked",
+        "sec_vbmeta_state",
         "vbmeta device_state should be locked",
     ),
-    ("ro.boot.warranty_bit", "0", "Warranty bit should be 0"),
-    ("ro.warranty_bit", "0", "Warranty bit should be 0"),
-    ("sys.oem_unlock_allowed", "0", "OEM unlock flag should be 0"),
+    ("ro.boot.warranty_bit", "0", "sec_warranty_bit", "Warranty bit should be 0"),
+    ("ro.warranty_bit", "0", "sec_warranty_bit", "Warranty bit should be 0"),
+    ("sys.oem_unlock_allowed", "0", "sec_oem_unlock", "OEM unlock flag should be 0"),
 ];
 
 pub fn has_leaked_fp_marker(val: &str) -> bool {
@@ -150,6 +154,7 @@ pub fn analyze_props(
                         key: key.into(),
                         group: "fingerprint".into(),
                         severity: if leaked { "HIGH" } else { "INFO" },
+                        reason_id: if leaked { "fp_leaked" } else { "fp_oem_diff" },
                         current: cur.clone(),
                         expected: target_fp.clone(),
                         reason: if leaked {
@@ -180,6 +185,7 @@ pub fn analyze_props(
                             key: key.into(),
                             group: (*group_name).into(),
                             severity: "INFO",
+                            reason_id: "oem_identity_diff",
                             current: cur.clone(),
                             expected: want.clone(),
                             reason: format!(
@@ -203,6 +209,7 @@ pub fn analyze_props(
                 key: "ro.vendor.build.security_patch".into(),
                 group: "security_patch".into(),
                 severity: "INFO",
+                reason_id: "vendor_patch_diff",
                 current: ven_patch.clone(),
                 expected: sys_patch.clone(),
                 reason: "Vendor security patch differs from system security patch".into(),
@@ -211,7 +218,7 @@ pub fn analyze_props(
     }
 
     // 4. Security / verified boot consistency -> HIGH
-    for (key, default_want, reason) in SECURITY_DEFAULTS {
+    for (key, default_want, reason_id, reason) in SECURITY_DEFAULTS {
         let want = overrides
             .get(*key)
             .map(String::as_str)
@@ -222,6 +229,7 @@ pub fn analyze_props(
                     key: (*key).into(),
                     group: "security".into(),
                     severity: "HIGH",
+                    reason_id,
                     current: cur.clone(),
                     expected: want.into(),
                     reason: (*reason).into(),
@@ -241,6 +249,7 @@ pub fn analyze_props(
                 key: k.clone(),
                 group: "custom".into(),
                 severity: "HIGH",
+                reason_id: "custom_rule",
                 current: cur,
                 expected: want.clone(),
                 reason: "Custom rule from props.conf".into(),
@@ -262,6 +271,7 @@ impl PropsReport {
                     .str("key", &m.key)
                     .str("group", &m.group)
                     .str("severity", m.severity)
+                    .str("reason_id", m.reason_id)
                     .str("current", &m.current)
                     .str("expected", &m.expected)
                     .str("reason", &m.reason)

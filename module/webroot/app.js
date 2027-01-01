@@ -8,6 +8,7 @@
     en: {
       loading: "Loading status...",
       refresh: "Refresh",
+      kernel_label: "Kernel",
       tab_audit: "Audit",
       tab_props: "Props",
       tab_watch: "Watch",
@@ -51,6 +52,10 @@
       tracepoints_title: "4.14 Tracepoints",
       no_avc: "No recent AVC denials detected in kernel log buffer.",
       protection_state: "Protection State",
+      guard_boot_label: "boot",
+      guard_wave_label: "wave",
+      guard_mode_label: "mode",
+      guard_rescues_label: "rescues",
       last_avc_label: "Last AVC count",
       threshold_label: "threshold",
       protected_label: "Protected modules",
@@ -66,6 +71,7 @@
       issues_unit: "issue(s)",
       mismatches_unit: "mismatch(es)",
       scanned_label: "Scanned",
+      high_label: "HIGH",
       missing: "missing",
       mounts_label: "Mounts",
       no_log_entries: "No entries yet in",
@@ -81,10 +87,97 @@
       toast_recovered: "Recovered",
       toast_minimal_applied: "Minimal profile applied (reboot required)",
       toast_full_applied: "Full profile applied (reboot required)",
+      // Severity & state badges
+      sev_PASS: "PASS",
+      sev_LOW: "LOW",
+      sev_MEDIUM: "MEDIUM",
+      sev_HIGH: "HIGH",
+      sev_CRITICAL: "CRITICAL",
+      sev_INFO: "INFO",
+      state_active: "ACTIVE",
+      state_skip_mount: "SKIP MOUNT",
+      state_no_mount: "NO MOUNT",
+      state_disabled: "DISABLED",
+      // Categories & prop groups
+      cat_kernel: "kernel",
+      cat_mounts: "mounts",
+      cat_selinux: "selinux",
+      cat_filesystem: "filesystem",
+      cat_environment: "environment",
+      cat_props: "props",
+      grp_fingerprint: "fingerprint",
+      grp_model: "model",
+      grp_brand: "brand",
+      grp_device: "device",
+      grp_manufacturer: "manufacturer",
+      grp_security_patch: "security patch",
+      grp_security: "security",
+      grp_custom: "custom",
+      // Audit finding titles & hints
+      audit_title_susfs_detected: "SUSFS kernel layer detected",
+      audit_hint_susfs_detected: "Kernel-level SUSFS assists hiding mounts/maps from non-root apps.",
+      audit_title_mounts_clean: "Mount table looks clean",
+      audit_hint_mounts_clean: "Keep KSU umount-by-default enabled for non-root apps.",
+      audit_title_mounts_exposed_susfs: "{n} mount overlay entries observed",
+      audit_hint_mounts_exposed_susfs: "Visible in root namespace; verify SUSFS mount-hide covers non-root apps and minimize overlays in the Overlay tab.",
+      audit_title_mounts_exposed: "{n} mount overlay entries observed",
+      audit_hint_mounts_exposed: "Inspect active modules in the Overlay tab and enable skip_mount where unneeded.",
+      audit_title_mounts_unreadable: "Unable to inspect /proc/mounts",
+      audit_hint_mounts_unreadable: "Run as root via KernelSU WebUI or root shell.",
+      audit_title_selinux_enforcing: "SELinux is Enforcing",
+      audit_hint_selinux_enforcing: "Maintain Enforcing mode; avoid global setenforce 0.",
+      audit_title_selinux_permissive: "SELinux is Permissive",
+      audit_hint_selinux_permissive: "Switch SELinux back to Enforcing and fix module sepolicy rules instead.",
+      audit_title_selinux_hidden: "SELinux enforce node restricted",
+      audit_hint_selinux_hidden: "Expected for unprivileged processes; run as root for full check.",
+      audit_title_fs_su_clean: "No standard su/root path traces found",
+      audit_hint_fs_su_clean: "Keep KSU allowlist minimal.",
+      audit_title_fs_su_ksu_virtual: "Only KernelSU virtual /system/bin/su visible in root context",
+      audit_hint_fs_su_ksu_virtual: "Keep KSU allowlist minimal so only trusted apps receive root.",
+      audit_title_fs_su_exposed: "{n} visible root path trace(s)",
+      audit_hint_fs_su_exposed: "Remove stray binaries in /data/local/tmp and avoid legacy su symlinks.",
+      audit_title_data_adb_world: "/data/adb is world-accessible",
+      audit_hint_data_adb_world: "Restrict /data/adb permissions to chmod 0700.",
+      audit_title_data_adb_perms: "/data/adb permissions restricted",
+      audit_hint_data_adb_perms: "Mode 0700 prevents unprivileged traversal.",
+      audit_title_env_clean: "Environment variables clean",
+      audit_hint_env_clean: "Avoid exporting LD_PRELOAD or /data/adb in global init scripts.",
+      audit_title_env_ksu_root: "Root shell environment markers normal for KSU shell",
+      audit_hint_env_ksu_root: "Expected inside root shell; no LD_PRELOAD detected.",
+      audit_title_env_leaked: "{n} environment marker(s) present",
+      audit_hint_env_leaked: "Avoid exporting LD_PRELOAD or /data/adb in global init scripts.",
+      audit_title_props_security_ok: "Core security/boot properties look consistent",
+      audit_hint_props_security_ok: "Check the Props tab for full cross-partition details.",
+      audit_title_props_security_mismatch: "{n} boot/security prop anomaly(ies)",
+      audit_hint_props_security_mismatch: "Open the Props tab and tap Sync Now to align security properties.",
+      audit_title_props_fp_clean: "Partition fingerprints free of recovery/debug tags",
+      audit_hint_props_fp_clean: "Keep bootimage and system fingerprints aligned to release-keys.",
+      audit_title_props_fp_leaked: "{n} partition fingerprint(s) expose recovery/debug tags",
+      audit_hint_props_fp_leaked: "Open the Props tab and tap Sync Now (safe mode) to align leaked fingerprints without touching stock OEM props.",
+      audit_title_cmdline_unlocked: "Bootloader/verifiedboot state visible in /proc/cmdline",
+      audit_hint_cmdline_unlocked: "Ensure /proc/cmdline is restricted or spoofed via SUSFS/KSU patch.",
+      audit_title_kptr_exposed: "kernel.kptr_restrict is 0",
+      audit_hint_kptr_exposed: "Set kernel.kptr_restrict=2 for stronger kernel surface hygiene.",
+      // Props mismatch reasons
+      prop_reason_fp_leaked: "Partition fingerprint exposes custom recovery/debug tags (safe to sync).",
+      prop_reason_fp_oem_diff: "OEM partition fingerprint differs from ro.build.fingerprint (optional; kept untouched in safe sync).",
+      prop_reason_oem_identity_diff: "OEM partition identity differs from primary ro.product.* (optional; kept untouched in safe sync).",
+      prop_reason_vendor_patch_diff: "Vendor security patch differs from system security patch.",
+      prop_reason_sec_build_type: "Build type should be user.",
+      prop_reason_sec_build_tags: "Build tags should be release-keys.",
+      prop_reason_sec_debuggable: "Debuggable flag should be 0.",
+      prop_reason_sec_secure: "Secure flag should be 1.",
+      prop_reason_sec_verifiedboot: "Verified boot state should be green.",
+      prop_reason_sec_flash_locked: "Bootloader flash lock state should be 1.",
+      prop_reason_sec_vbmeta_state: "vbmeta device_state should be locked.",
+      prop_reason_sec_warranty_bit: "Warranty bit should be 0.",
+      prop_reason_sec_oem_unlock: "OEM unlock flag should be 0.",
+      prop_reason_custom_rule: "Custom rule from props.conf.",
     },
     id: {
       loading: "Memuat status...",
       refresh: "Muat Ulang",
+      kernel_label: "Kernel",
       tab_audit: "Audit",
       tab_props: "Properti",
       tab_watch: "Pantau",
@@ -128,6 +221,10 @@
       tracepoints_title: "Tracepoint 4.14",
       no_avc: "Tidak ada AVC denied terbaru pada buffer log kernel.",
       protection_state: "Status Proteksi",
+      guard_boot_label: "boot",
+      guard_wave_label: "tahap",
+      guard_mode_label: "mode",
+      guard_rescues_label: "penyelamatan",
       last_avc_label: "Jumlah AVC terakhir",
       threshold_label: "ambang",
       protected_label: "Modul terlindungi",
@@ -141,8 +238,9 @@
       modules_unit: "modul",
       conflicts_unit: "konflik",
       issues_unit: "temuan",
-      mismatches_unit: "ketidaksesuaian",
+      mismatches_unit: "perbedaan",
       scanned_label: "Dipindai",
+      high_label: "TINGGI",
       missing: "tidak ditemukan",
       mounts_label: "Mount",
       no_log_entries: "Belum ada catatan pada",
@@ -158,10 +256,97 @@
       toast_recovered: "Dipulihkan",
       toast_minimal_applied: "Profil minimal diterapkan (perlu reboot)",
       toast_full_applied: "Profil penuh diterapkan (perlu reboot)",
+      // Severity & state badges
+      sev_PASS: "AMAN",
+      sev_LOW: "RENDAH",
+      sev_MEDIUM: "SEDANG",
+      sev_HIGH: "TINGGI",
+      sev_CRITICAL: "KRITIS",
+      sev_INFO: "INFO",
+      state_active: "AKTIF",
+      state_skip_mount: "LEWATI MOUNT",
+      state_no_mount: "TANPA MOUNT",
+      state_disabled: "NONAKTIF",
+      // Categories & prop groups
+      cat_kernel: "kernel",
+      cat_mounts: "mount",
+      cat_selinux: "selinux",
+      cat_filesystem: "sistem berkas",
+      cat_environment: "environment",
+      cat_props: "properti",
+      grp_fingerprint: "fingerprint",
+      grp_model: "model",
+      grp_brand: "merek",
+      grp_device: "perangkat",
+      grp_manufacturer: "pabrikan",
+      grp_security_patch: "patch keamanan",
+      grp_security: "keamanan",
+      grp_custom: "kustom",
+      // Audit finding titles & hints
+      audit_title_susfs_detected: "Layer kernel SUSFS terdeteksi",
+      audit_hint_susfs_detected: "SUSFS di level kernel membantu menyembunyikan mount dan maps dari aplikasi non-root.",
+      audit_title_mounts_clean: "Tabel mount terlihat bersih",
+      audit_hint_mounts_clean: "Pertahankan umount default KernelSU tetap aktif untuk aplikasi non-root.",
+      audit_title_mounts_exposed_susfs: "{n} entri mount overlay teramati",
+      audit_hint_mounts_exposed_susfs: "Terlihat di namespace root; pastikan SUSFS mount-hide mencakup aplikasi non-root dan kurangi overlay di tab Overlay.",
+      audit_title_mounts_exposed: "{n} entri mount overlay teramati",
+      audit_hint_mounts_exposed: "Periksa modul aktif di tab Overlay dan aktifkan skip_mount bila tidak diperlukan.",
+      audit_title_mounts_unreadable: "Gagal memeriksa /proc/mounts",
+      audit_hint_mounts_unreadable: "Jalankan sebagai root melalui KernelSU WebUI atau root shell.",
+      audit_title_selinux_enforcing: "SELinux dalam mode Enforcing",
+      audit_hint_selinux_enforcing: "Pertahankan mode Enforcing; hindari setenforce 0 secara global.",
+      audit_title_selinux_permissive: "SELinux dalam mode Permissive",
+      audit_hint_selinux_permissive: "Kembalikan SELinux ke Enforcing dan perbaiki aturan sepolicy modul terkait.",
+      audit_title_selinux_hidden: "Node status SELinux dibatasi",
+      audit_hint_selinux_hidden: "Wajar untuk proses non-root; jalankan sebagai root untuk pemeriksaan penuh.",
+      audit_title_fs_su_clean: "Tidak ada jejak path su/root standar ditemukan",
+      audit_hint_fs_su_clean: "Jaga daftar izin root KernelSU tetap minimal.",
+      audit_title_fs_su_ksu_virtual: "Hanya /system/bin/su virtual KernelSU yang terlihat di konteks root",
+      audit_hint_fs_su_ksu_virtual: "Jaga daftar izin root KernelSU tetap minimal agar hanya aplikasi tepercaya yang mendapat akses root.",
+      audit_title_fs_su_exposed: "{n} jejak path root terlihat",
+      audit_hint_fs_su_exposed: "Hapus binary sisa di /data/local/tmp dan hindari symlink su lama.",
+      audit_title_data_adb_world: "Izin /data/adb terbuka untuk semua pengguna",
+      audit_hint_data_adb_world: "Batasi izin /data/adb menjadi chmod 0700.",
+      audit_title_data_adb_perms: "Izin /data/adb sudah terbatas",
+      audit_hint_data_adb_perms: "Mode 0700 mencegah aplikasi tanpa hak akses membaca direktori ini.",
+      audit_title_env_clean: "Variabel environment bersih",
+      audit_hint_env_clean: "Hindari mengekspor LD_PRELOAD atau /data/adb pada skrip init global.",
+      audit_title_env_ksu_root: "Penanda environment root shell wajar untuk shell KernelSU",
+      audit_hint_env_ksu_root: "Normal di dalam root shell; tidak ada LD_PRELOAD terdeteksi.",
+      audit_title_env_leaked: "{n} penanda environment terdeteksi",
+      audit_hint_env_leaked: "Hindari mengekspor LD_PRELOAD atau /data/adb pada skrip init global.",
+      audit_title_props_security_ok: "Properti keamanan/boot inti sudah konsisten",
+      audit_hint_props_security_ok: "Buka tab Properti untuk melihat rincian lintas partisi.",
+      audit_title_props_security_mismatch: "{n} anomali properti boot/keamanan",
+      audit_hint_props_security_mismatch: "Buka tab Properti lalu tekan Sinkronkan untuk menyelaraskan properti keamanan.",
+      audit_title_props_fp_clean: "Fingerprint partisi bebas dari tag recovery/debug",
+      audit_hint_props_fp_clean: "Pertahankan fingerprint bootimage dan sistem tetap bertipe release-keys.",
+      audit_title_props_fp_leaked: "{n} fingerprint partisi mengekspos tag recovery/debug",
+      audit_hint_props_fp_leaked: "Buka tab Properti lalu tekan Sinkronkan (mode aman) untuk memperbaiki fingerprint yang bocor tanpa mengubah properti bawaan OEM.",
+      audit_title_cmdline_unlocked: "Status bootloader/verifiedboot terlihat di /proc/cmdline",
+      audit_hint_cmdline_unlocked: "Pastikan /proc/cmdline dibatasi atau disamarkan oleh patch SUSFS/KernelSU.",
+      audit_title_kptr_exposed: "kernel.kptr_restrict bernilai 0",
+      audit_hint_kptr_exposed: "Atur kernel.kptr_restrict=2 untuk keamanan alamat simbol kernel yang lebih baik.",
+      // Props mismatch reasons
+      prop_reason_fp_leaked: "Fingerprint partisi mengekspos tag recovery/debug (aman untuk disinkronkan).",
+      prop_reason_fp_oem_diff: "Fingerprint partisi bawaan OEM berbeda dari ro.build.fingerprint (opsional; tidak diubah pada sinkronisasi aman).",
+      prop_reason_oem_identity_diff: "Identitas partisi bawaan OEM berbeda dari ro.product.* utama (opsional; tidak diubah pada sinkronisasi aman).",
+      prop_reason_vendor_patch_diff: "Tanggal patch keamanan vendor berbeda dari patch keamanan sistem.",
+      prop_reason_sec_build_type: "Tipe build seharusnya user.",
+      prop_reason_sec_build_tags: "Tag build seharusnya release-keys.",
+      prop_reason_sec_debuggable: "Flag debuggable seharusnya 0.",
+      prop_reason_sec_secure: "Flag secure seharusnya 1.",
+      prop_reason_sec_verifiedboot: "Status verified boot seharusnya green.",
+      prop_reason_sec_flash_locked: "Status kunci bootloader seharusnya 1.",
+      prop_reason_sec_vbmeta_state: "Status vbmeta device_state seharusnya locked.",
+      prop_reason_sec_warranty_bit: "Warranty bit seharusnya 0.",
+      prop_reason_sec_oem_unlock: "Flag OEM unlock seharusnya 0.",
+      prop_reason_custom_rule: "Aturan kustom dari props.conf.",
     },
     zh: {
       loading: "正在加载状态...",
       refresh: "刷新",
+      kernel_label: "内核",
       tab_audit: "检测",
       tab_props: "属性",
       tab_watch: "监控",
@@ -205,6 +390,10 @@
       tracepoints_title: "4.14 跟踪点",
       no_avc: "内核日志缓冲区中未发现近期 AVC 拒绝记录。",
       protection_state: "防护状态",
+      guard_boot_label: "启动计数",
+      guard_wave_label: "阶段",
+      guard_mode_label: "模式",
+      guard_rescues_label: "已触发救砖",
       last_avc_label: "上次 AVC 数量",
       threshold_label: "阈值",
       protected_label: "受保护模块",
@@ -218,8 +407,9 @@
       modules_unit: "个模块",
       conflicts_unit: "处冲突",
       issues_unit: "项问题",
-      mismatches_unit: "项不一致",
+      mismatches_unit: "项差异",
       scanned_label: "已扫描",
+      high_label: "高危",
       missing: "未找到",
       mounts_label: "挂载数",
       no_log_entries: "暂无日志记录：",
@@ -235,6 +425,92 @@
       toast_recovered: "已恢复",
       toast_minimal_applied: "已应用极简配置（需重启）",
       toast_full_applied: "已应用完整配置（需重启）",
+      // Severity & state badges
+      sev_PASS: "通过",
+      sev_LOW: "低",
+      sev_MEDIUM: "中",
+      sev_HIGH: "高",
+      sev_CRITICAL: "严重",
+      sev_INFO: "提示",
+      state_active: "已挂载",
+      state_skip_mount: "跳过挂载",
+      state_no_mount: "无挂载",
+      state_disabled: "已禁用",
+      // Categories & prop groups
+      cat_kernel: "内核",
+      cat_mounts: "挂载",
+      cat_selinux: "SELinux",
+      cat_filesystem: "文件系统",
+      cat_environment: "环境变量",
+      cat_props: "属性",
+      grp_fingerprint: "指纹",
+      grp_model: "型号",
+      grp_brand: "品牌",
+      grp_device: "设备名",
+      grp_manufacturer: "厂商",
+      grp_security_patch: "安全补丁",
+      grp_security: "安全",
+      grp_custom: "自定义",
+      // Audit finding titles & hints
+      audit_title_susfs_detected: "已检测到 SUSFS 内核层",
+      audit_hint_susfs_detected: "内核级 SUSFS 可协助对非 root 应用隐藏挂载与 maps。",
+      audit_title_mounts_clean: "挂载表状态良好",
+      audit_hint_mounts_clean: "保持 KernelSU 默认对非 root 应用启用 umount。",
+      audit_title_mounts_exposed_susfs: "检测到 {n} 条挂载覆盖项",
+      audit_hint_mounts_exposed_susfs: "在 root 命名空间可见；请确认 SUSFS 隐藏挂载覆盖非 root 应用，并在挂载页精简无用模块。",
+      audit_title_mounts_exposed: "检测到 {n} 条挂载覆盖项",
+      audit_hint_mounts_exposed: "请在挂载页检查活跃模块，并对无需挂载的模块启用跳过挂载。",
+      audit_title_mounts_unreadable: "无法读取 /proc/mounts",
+      audit_hint_mounts_unreadable: "请通过 KernelSU WebUI 或 root 终端以 root 权限运行。",
+      audit_title_selinux_enforcing: "SELinux 处于强制模式 (Enforcing)",
+      audit_hint_selinux_enforcing: "请保持强制模式，避免全局关闭 SELinux。",
+      audit_title_selinux_permissive: "SELinux 处于宽容模式 (Permissive)",
+      audit_hint_selinux_permissive: "建议切回 Enforcing 模式，并修复对应模块的 sepolicy 规则。",
+      audit_title_selinux_hidden: "SELinux 状态节点受限",
+      audit_hint_selinux_hidden: "普通进程无权访问属正常现象，请使用 root 权限进行完整检测。",
+      audit_title_fs_su_clean: "未发现常见 su/root 路径痕迹",
+      audit_hint_fs_su_clean: "请保持 KernelSU 授权列表精简。",
+      audit_title_fs_su_ksu_virtual: "仅在 root 上下文可见 KernelSU 虚拟 /system/bin/su",
+      audit_hint_fs_su_ksu_virtual: "请保持 KernelSU 授权列表精简，仅授予可信应用 root 权限。",
+      audit_title_fs_su_exposed: "检测到 {n} 处可见的 root 路径痕迹",
+      audit_hint_fs_su_exposed: "请清理 /data/local/tmp 残留文件并避免旧式 su 软链接。",
+      audit_title_data_adb_world: "/data/adb 权限过于宽松",
+      audit_hint_data_adb_world: "请将 /data/adb 权限收紧为 chmod 0700。",
+      audit_title_data_adb_perms: "/data/adb 权限已收紧",
+      audit_hint_data_adb_perms: "0700 权限可防止非授权应用遍历访问。",
+      audit_title_env_clean: "环境变量干净",
+      audit_hint_env_clean: "避免在全局 init 脚本中导出 LD_PRELOAD 或 /data/adb。",
+      audit_title_env_ksu_root: "KernelSU root 终端环境变量正常",
+      audit_hint_env_ksu_root: "在 root 终端中属正常现象，未发现 LD_PRELOAD。",
+      audit_title_env_leaked: "检测到 {n} 项环境变量标记",
+      audit_hint_env_leaked: "避免在全局 init 脚本中导出 LD_PRELOAD 或 /data/adb。",
+      audit_title_props_security_ok: "核心安全与启动属性一致",
+      audit_hint_props_security_ok: "可前往属性页查看完整的跨分区详情。",
+      audit_title_props_security_mismatch: "检测到 {n} 项启动/安全属性异常",
+      audit_hint_props_security_mismatch: "请前往属性页点击“立即同步”以对齐安全属性。",
+      audit_title_props_fp_clean: "分区指纹未包含 Recovery/调试标记",
+      audit_hint_props_fp_clean: "请保持 bootimage 与系统指纹为 release-keys。",
+      audit_title_props_fp_leaked: "检测到 {n} 项分区指纹暴露了 Recovery/调试标记",
+      audit_hint_props_fp_leaked: "请前往属性页点击“立即同步”（安全模式），在不改动原厂 OEM 属性的前提下修复泄漏指纹。",
+      audit_title_cmdline_unlocked: "/proc/cmdline 暴露了 Bootloader/校验启动状态",
+      audit_hint_cmdline_unlocked: "请确认已通过 SUSFS/KernelSU 补丁限制或伪装 /proc/cmdline。",
+      audit_title_kptr_exposed: "kernel.kptr_restrict 为 0",
+      audit_hint_kptr_exposed: "建议设置 kernel.kptr_restrict=2 以增强内核符号地址防护。",
+      // Props mismatch reasons
+      prop_reason_fp_leaked: "分区指纹暴露了自定义 Recovery 或调试标记（可安全同步修复）。",
+      prop_reason_fp_oem_diff: "原厂 OEM 分区指纹与 ro.build.fingerprint 不同（可选，安全同步默认保留原值）。",
+      prop_reason_oem_identity_diff: "原厂 OEM 分区标识与主 ro.product.* 不同（可选，安全同步默认保留原值）。",
+      prop_reason_vendor_patch_diff: "Vendor 安全补丁日期与系统安全补丁日期不一致。",
+      prop_reason_sec_build_type: "构建类型应为 user。",
+      prop_reason_sec_build_tags: "构建标签应为 release-keys。",
+      prop_reason_sec_debuggable: "debuggable 标志应为 0。",
+      prop_reason_sec_secure: "secure 标志应为 1。",
+      prop_reason_sec_verifiedboot: "校验启动状态应为 green。",
+      prop_reason_sec_flash_locked: "Bootloader 锁定状态应为 1。",
+      prop_reason_sec_vbmeta_state: "vbmeta device_state 应为 locked。",
+      prop_reason_sec_warranty_bit: "warranty_bit 应为 0。",
+      prop_reason_sec_oem_unlock: "OEM 解锁标志应为 0。",
+      prop_reason_custom_rule: "来自 props.conf 的自定义规则。",
     },
   };
 
@@ -256,6 +532,25 @@
 
   function t(key) {
     return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || key;
+  }
+
+  function tOpt(key, fallback) {
+    return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || fallback;
+  }
+
+  function localizeFindingTitle(f) {
+    const tmpl = tOpt(`audit_title_${f.id}`, f.title);
+    const m = String(f.title || "").match(/^(\d+)/);
+    return m ? tmpl.replace("{n}", m[1]) : tmpl;
+  }
+
+  function localizeFindingHint(f) {
+    return tOpt(`audit_hint_${f.id}`, f.hint);
+  }
+
+  function localizeState(state) {
+    const norm = String(state || "").replace(/-/g, "_");
+    return tOpt(`state_${norm}`, state);
   }
 
   function applyI18n() {
@@ -317,42 +612,54 @@
     const data = await runFlyJson("audit");
     lastAuditJson = JSON.stringify(data, null, 2);
     document.getElementById("subtitle").textContent =
-      `Kernel ${data.kernel} | ${data.issues} ${t("issues_unit")}`;
+      `${t("kernel_label")} ${data.kernel} | ${data.issues} ${t("issues_unit")}`;
     document.getElementById("auditScore").textContent = `${data.score}/100`;
     document.getElementById("auditGrade").textContent = data.grade;
     const list = document.getElementById("auditList");
-    list.innerHTML = data.findings.map((f) => `
-      <div class="card">
-        <div class="row-between">
-          <strong>${esc(f.title)}</strong>
-          <span class="badge ${esc(f.severity)}">${esc(f.severity)}</span>
+    list.innerHTML = data.findings.map((f) => {
+      const title = localizeFindingTitle(f);
+      const hint = localizeFindingHint(f);
+      const cat = tOpt(`cat_${f.category}`, f.category);
+      const sevLabel = tOpt(`sev_${f.severity}`, f.severity);
+      return `
+        <div class="card">
+          <div class="row-between">
+            <strong>${esc(title)}</strong>
+            <span class="badge ${esc(f.severity)}">${esc(sevLabel)}</span>
+          </div>
+          <div class="muted">${esc(cat)} &middot; <code>${esc(f.detail)}</code></div>
+          ${f.severity !== "PASS" ? `<div class="muted">${esc(t("hint_label"))}: ${esc(hint)}</div>` : ""}
         </div>
-        <div class="muted">${esc(f.category)} &middot; <code>${esc(f.detail)}</code></div>
-        ${f.severity !== "PASS" ? `<div class="muted">${esc(t("hint_label"))}: ${esc(f.hint)}</div>` : ""}
-      </div>
-    `).join("");
+      `;
+    }).join("");
   }
 
   async function loadProps(apply = false) {
     const cmd = apply ? "props sync --apply" : "props check";
     const data = await runFlyJson(cmd);
     document.getElementById("propsMeta").textContent =
-      `${t("scanned_label")} ${data.total_props} | HIGH: ${data.high_mismatch_count ?? 0} | ${data.mismatch_count} ${t("mismatches_unit")} | resetprop: ${data.resetprop || t("missing")}`;
+      `${t("scanned_label")} ${data.total_props} | ${t("high_label")}: ${data.high_mismatch_count ?? 0} | ${data.mismatch_count} ${t("mismatches_unit")} | resetprop: ${data.resetprop || t("missing")}`;
     const list = document.getElementById("propsList");
     if (!data.mismatches.length) {
       list.innerHTML = `<div class="card">${esc(t("props_all_ok"))}</div>`;
     } else {
-      list.innerHTML = data.mismatches.map((m) => `
-        <div class="card">
-          <div class="row-between">
-            <code>${esc(m.key)}</code>
-            <span class="badge ${m.severity === "HIGH" ? "HIGH" : "LOW"}">${esc(m.severity || "INFO")} &middot; ${esc(m.group)}</span>
+      list.innerHTML = data.mismatches.map((m) => {
+        const sev = m.severity === "HIGH" ? "HIGH" : "INFO";
+        const sevLabel = tOpt(`sev_${sev}`, sev);
+        const grpLabel = tOpt(`grp_${m.group}`, m.group);
+        const reason = m.reason_id ? tOpt(`prop_reason_${m.reason_id}`, m.reason) : m.reason;
+        return `
+          <div class="card">
+            <div class="row-between">
+              <code>${esc(m.key)}</code>
+              <span class="badge ${sev === "HIGH" ? "HIGH" : "LOW"}">${esc(sevLabel)} &middot; ${esc(grpLabel)}</span>
+            </div>
+            <div class="muted">${esc(t("current_label"))}: <code>${esc(m.current)}</code></div>
+            <div class="muted">${esc(t("expected_label"))}: <code>${esc(m.expected)}</code></div>
+            <div class="muted">${esc(reason)}</div>
           </div>
-          <div class="muted">${esc(t("current_label"))}: <code>${esc(m.current)}</code></div>
-          <div class="muted">${esc(t("expected_label"))}: <code>${esc(m.expected)}</code></div>
-          <div class="muted">${esc(m.reason)}</div>
-        </div>
-      `).join("");
+        `;
+      }).join("");
     }
     if (apply && Array.isArray(data.applied)) {
       const ok = data.applied.filter((x) => x.ok).length;
@@ -383,7 +690,7 @@
   async function loadGuard() {
     const data = await runFlyJson("guard status");
     document.getElementById("guardMeta").textContent =
-      `boot=${data.boot_count}/${data.max_boot_failures} | wave=${data.consecutive_rescues} | mode=${data.rescue_mode} | rescues=${data.rescue_triggers}`;
+      `${t("guard_boot_label")}=${data.boot_count}/${data.max_boot_failures} | ${t("guard_wave_label")}=${data.consecutive_rescues} | ${t("guard_mode_label")}=${data.rescue_mode} | ${t("guard_rescues_label")}=${data.rescue_triggers}`;
     const el = document.getElementById("guardDetails");
     el.innerHTML = `
       <div class="card">
@@ -412,10 +719,11 @@
       const canToggle = m.id !== "flyksu" && !m.disabled && m.file_count > 0;
       const nextFlag = m.skip_mount ? "--mount" : "--skip-mount";
       const btnLabel = m.skip_mount ? t("enable_mount") : t("skip_mount");
+      const stateLabel = localizeState(m.state);
       return `
         <div class="card row-between">
           <div>
-            <strong>${esc(m.name)}</strong> <span class="badge ${esc(m.state)}">${esc(m.state)}</span>
+            <strong>${esc(m.name)}</strong> <span class="badge ${esc(m.state)}">${esc(stateLabel)}</span>
             <div class="muted"><code>${esc(m.id)}</code> &middot; ${esc(m.file_count)} ${esc(t("files_unit"))} &middot; [${esc((m.partitions || []).join(", "))}]</div>
           </div>
           ${canToggle ? `<button class="btn toggle-mod" data-id="${esc(m.id)}" data-flag="${nextFlag}">${esc(btnLabel)}</button>` : ""}
