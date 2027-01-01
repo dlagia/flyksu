@@ -7,6 +7,7 @@ use crate::sys::{find_resetprop, load_all_props, parse_kv_file, run_cmd, Runtime
 pub struct PropMismatch {
     pub key: String,
     pub group: String,
+    pub severity: &'static str, // "HIGH" (safe auto-sync) | "INFO" (OEM cross-partition diff)
     pub current: String,
     pub expected: String,
     pub reason: String,
@@ -27,6 +28,17 @@ const FINGERPRINT_KEYS: &[&str] = &[
     "ro.vendor.build.fingerprint",
     "ro.odm.build.fingerprint",
     "ro.bootimage.build.fingerprint",
+];
+
+const LEAKED_FP_MARKERS: &[&str] = &[
+    "twrp",
+    "orangefox",
+    "pbrp",
+    "shrp",
+    ":eng/",
+    ":userdebug/",
+    "/test-keys",
+    "/dev-keys",
 ];
 
 const IDENTITY_GROUPS: &[(&str, &[&str])] = &[
@@ -97,7 +109,26 @@ const SECURITY_DEFAULTS: &[(&str, &str, &str)] = &[
     ("sys.oem_unlock_allowed", "0", "OEM unlock flag should be 0"),
 ];
 
+pub fn has_leaked_fp_marker(val: &str) -> bool {
+    let lower = val.to_ascii_lowercase();
+    LEAKED_FP_MARKERS.iter().any(|m| lower.contains(m))
+}
+
+pub fn find_leaked_fingerprints(props: &BTreeMap<String, String>) -> Vec<String> {
+    let mut hits = Vec::new();
+    for &key in FINGERPRINT_KEYS {
+        if let Some(val) = props.get(key) {
+            if !val.is_empty() && has_leaked_fp_marker(val) {
+                hits.push(format!("{key}={val}"));
+            }
+        }
+    }
+    hits
+}
+
 /// Evaluate cross-partition property consistency and user overrides.
+/// High-severity items (leaked recovery/debug fingerprints, security props, custom overrides)
+/// are synced by default; OEM cross-partition differences are marked INFO (sync only with `--all`).
 pub fn analyze_props(
     props: &BTreeMap<String, String>,
     overrides: &BTreeMap<String, String>,
@@ -114,19 +145,27 @@ pub fn analyze_props(
         for &key in FINGERPRINT_KEYS {
             if let Some(cur) = props.get(key) {
                 if !cur.is_empty() && cur != &target_fp {
+                    let leaked = has_leaked_fp_marker(cur);
                     mismatches.push(PropMismatch {
                         key: key.into(),
                         group: "fingerprint".into(),
+                        severity: if leaked { "HIGH" } else { "INFO" },
                         current: cur.clone(),
                         expected: target_fp.clone(),
-                        reason: "Partition fingerprint differs from ro.build.fingerprint".into(),
+                        reason: if leaked {
+                            "Partition fingerprint exposes custom recovery/debug tags (safe to sync)"
+                                .into()
+                        } else {
+                            "OEM partition fingerprint differs from ro.build.fingerprint (optional; sync with --all)"
+                                .into()
+                        },
                     });
                 }
             }
         }
     }
 
-    // 2. Partition identity alignment (model/brand/device/manufacturer)
+    // 2. Partition identity alignment (model/brand/device/manufacturer) -> INFO (OEM-specific)
     for (group_name, keys) in IDENTITY_GROUPS {
         let canonical = overrides
             .get(keys[0])
@@ -140,9 +179,13 @@ pub fn analyze_props(
                         mismatches.push(PropMismatch {
                             key: key.into(),
                             group: (*group_name).into(),
+                            severity: "INFO",
                             current: cur.clone(),
                             expected: want.clone(),
-                            reason: format!("Partition {group_name} differs from {}", keys[0]),
+                            reason: format!(
+                                "OEM partition {group_name} differs from {} (optional; sync with --all)",
+                                keys[0]
+                            ),
                         });
                     }
                 }
@@ -150,7 +193,7 @@ pub fn analyze_props(
         }
     }
 
-    // 3. Security patch alignment (system vs vendor)
+    // 3. Security patch alignment (system vs vendor) -> INFO
     if let (Some(sys_patch), Some(ven_patch)) = (
         props.get("ro.build.version.security_patch"),
         props.get("ro.vendor.build.security_patch"),
@@ -159,6 +202,7 @@ pub fn analyze_props(
             mismatches.push(PropMismatch {
                 key: "ro.vendor.build.security_patch".into(),
                 group: "security_patch".into(),
+                severity: "INFO",
                 current: ven_patch.clone(),
                 expected: sys_patch.clone(),
                 reason: "Vendor security patch differs from system security patch".into(),
@@ -166,7 +210,7 @@ pub fn analyze_props(
         }
     }
 
-    // 4. Security / verified boot consistency
+    // 4. Security / verified boot consistency -> HIGH
     for (key, default_want, reason) in SECURITY_DEFAULTS {
         let want = overrides
             .get(*key)
@@ -177,6 +221,7 @@ pub fn analyze_props(
                 mismatches.push(PropMismatch {
                     key: (*key).into(),
                     group: "security".into(),
+                    severity: "HIGH",
                     current: cur.clone(),
                     expected: want.into(),
                     reason: (*reason).into(),
@@ -185,10 +230,9 @@ pub fn analyze_props(
         }
     }
 
-    // 5. Explicit user custom overrides in props.conf not already covered
+    // 5. Explicit user custom overrides in props.conf -> HIGH
     for (k, want) in overrides {
-        let already = mismatches.iter().any(|m| m.key == *k);
-        if already {
+        if mismatches.iter().any(|m| m.key == *k) {
             continue;
         }
         let cur = props.get(k).cloned().unwrap_or_default();
@@ -196,6 +240,7 @@ pub fn analyze_props(
             mismatches.push(PropMismatch {
                 key: k.clone(),
                 group: "custom".into(),
+                severity: "HIGH",
                 current: cur,
                 expected: want.clone(),
                 reason: "Custom rule from props.conf".into(),
@@ -203,6 +248,8 @@ pub fn analyze_props(
         }
     }
 
+    // Sort HIGH findings before INFO so real leaks appear first in CLI & WebUI.
+    mismatches.sort_by_key(|m| if m.severity == "HIGH" { 0 } else { 1 });
     mismatches
 }
 
@@ -214,16 +261,23 @@ impl PropsReport {
                 JsonVal::obj()
                     .str("key", &m.key)
                     .str("group", &m.group)
+                    .str("severity", m.severity)
                     .str("current", &m.current)
                     .str("expected", &m.expected)
                     .str("reason", &m.reason)
                     .build(),
             );
         }
+        let high_count = self
+            .mismatches
+            .iter()
+            .filter(|m| m.severity == "HIGH")
+            .count() as u64;
         let mut obj = JsonVal::obj()
             .uint("total_props", self.total_props as u64)
             .opt_str("resetprop", self.resetprop_bin.clone())
             .uint("mismatch_count", self.mismatches.len() as u64)
+            .uint("high_mismatch_count", high_count)
             .field("mismatches", arr.build());
         if let Some(results) = applied {
             let mut res_arr = JsonArr::new();
@@ -245,6 +299,7 @@ impl PropsReport {
 pub fn handle_props(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String> {
     let sub = args.first().map(String::as_str).unwrap_or("check");
     let apply_flag = args.iter().any(|a| a == "--apply") && !cfg.dry_run;
+    let include_all = args.iter().any(|a| a == "--all");
 
     let overrides_path = cfg.state_dir.join("props.conf");
     let overrides = parse_kv_file(&overrides_path);
@@ -262,9 +317,15 @@ pub fn handle_props(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String> 
                 println!("{}", report.to_json(None).to_json_string());
                 return Ok(());
             }
+            let high = report
+                .mismatches
+                .iter()
+                .filter(|m| m.severity == "HIGH")
+                .count();
             println!(
-                "FlyKSU Props Check | Scanned: {} | Mismatches: {} | resetprop: {}",
+                "FlyKSU Props Check | Scanned: {} | High: {} | Total diffs: {} | resetprop: {}",
                 report.total_props,
+                high,
                 report.mismatches.len(),
                 report.resetprop_bin.as_deref().unwrap_or("not found")
             );
@@ -273,35 +334,41 @@ pub fn handle_props(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String> 
             } else {
                 for m in &report.mismatches {
                     println!(
-                        "[{}] {}\n  current : {}\n  expected: {}\n  reason  : {}",
-                        m.group, m.key, m.current, m.expected, m.reason
+                        "[{}|{}] {}\n  current : {}\n  expected: {}\n  reason  : {}",
+                        m.severity, m.group, m.key, m.current, m.expected, m.reason
                     );
                 }
             }
             Ok(())
         }
         "sync" => {
+            let targets: Vec<&PropMismatch> = report
+                .mismatches
+                .iter()
+                .filter(|m| include_all || m.severity == "HIGH")
+                .collect();
+
             if !apply_flag {
                 if cfg.json {
                     println!("{}", report.to_json(Some(&[])).to_json_string());
                     return Ok(());
                 }
                 println!(
-                    "FlyKSU Props Sync (DRY-RUN) | {} change(s) planned (pass --apply to execute)",
-                    report.mismatches.len()
+                    "FlyKSU Props Sync (DRY-RUN, mode={}) | {} change(s) planned (pass --apply to execute)",
+                    if include_all { "all" } else { "safe-high-only" },
+                    targets.len()
                 );
-                for m in &report.mismatches {
+                for m in &targets {
                     println!("  resetprop -n {} \"{}\"", m.key, m.expected);
                 }
                 return Ok(());
             }
 
-            let bin = report
-                .resetprop_bin
-                .as_deref()
-                .ok_or_else(|| "resetprop binary not found in /data/adb/ksu/bin or PATH".to_string())?;
+            let bin = report.resetprop_bin.as_deref().ok_or_else(|| {
+                "resetprop binary not found in /data/adb/ksu/bin or PATH".to_string()
+            })?;
             let mut results = Vec::new();
-            for m in &report.mismatches {
+            for m in &targets {
                 match run_cmd(bin, &["-n", &m.key, &m.expected]) {
                     Ok((0, _, _)) => results.push((m.key.clone(), true, "synced".into())),
                     Ok((code, _, err)) => results.push((
@@ -316,7 +383,11 @@ pub fn handle_props(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String> 
                 println!("{}", report.to_json(Some(&results)).to_json_string());
             } else {
                 let ok_count = results.iter().filter(|r| r.1).count();
-                println!("FlyKSU Props Sync | Applied {ok_count}/{} changes", results.len());
+                println!(
+                    "FlyKSU Props Sync (mode={}) | Applied {ok_count}/{} changes",
+                    if include_all { "all" } else { "safe-high-only" },
+                    results.len()
+                );
                 for (k, ok, msg) in &results {
                     println!("  [{}] {} -> {}", if *ok { "OK" } else { "ERR" }, k, msg);
                 }
@@ -324,7 +395,7 @@ pub fn handle_props(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String> 
             Ok(())
         }
         other => Err(format!(
-            "unknown props subcommand '{other}' (expected: check | sync [--apply])"
+            "unknown props subcommand '{other}' (expected: check | sync [--apply] [--all])"
         )),
     }
 }
@@ -334,23 +405,40 @@ mod tests {
     use super::*;
 
     #[test]
-    fn detects_cross_partition_fingerprint_and_model_mismatch() {
+    fn classifies_leaked_recovery_fp_as_high_and_oem_diff_as_info() {
         let mut props = BTreeMap::new();
-        props.insert("ro.build.fingerprint".into(), "brand/dev/dev:13/A/1:user/release-keys".into());
-        props.insert("ro.vendor.build.fingerprint".into(), "brand/old/old:12/B/2:user/test-keys".into());
-        props.insert("ro.product.model".into(), "Pixel 7".into());
-        props.insert("ro.product.vendor.model".into(), "Generic".into());
+        props.insert(
+            "ro.build.fingerprint".into(),
+            "Redmi/rosemary_global/rosemary:13/TP1A/1:user/release-keys".into(),
+        );
+        props.insert(
+            "ro.bootimage.build.fingerprint".into(),
+            "Xiaomi/twrp_rosemary/rosemary:15/SP2A/1:eng/test-keys".into(),
+        );
+        props.insert(
+            "ro.system.build.fingerprint".into(),
+            "Xiaomi/missi/missi:13/TP1A/1:user/release-keys".into(),
+        );
         props.insert("ro.boot.flash.locked".into(), "0".into());
 
         let m = analyze_props(&props, &BTreeMap::new());
-        assert_eq!(m.len(), 3);
-        assert!(m.iter().any(|x| x.key == "ro.vendor.build.fingerprint"));
-        assert!(m.iter().any(|x| x.key == "ro.product.vendor.model"));
-        assert!(m.iter().any(|x| x.key == "ro.boot.flash.locked" && x.expected == "1"));
+        let boot = m
+            .iter()
+            .find(|x| x.key == "ro.bootimage.build.fingerprint")
+            .unwrap();
+        let sys = m
+            .iter()
+            .find(|x| x.key == "ro.system.build.fingerprint")
+            .unwrap();
+        let lock = m.iter().find(|x| x.key == "ro.boot.flash.locked").unwrap();
+
+        assert_eq!(boot.severity, "HIGH");
+        assert_eq!(lock.severity, "HIGH");
+        assert_eq!(sys.severity, "INFO");
     }
 
     #[test]
-    fn respects_custom_overrides() {
+    fn respects_custom_overrides_as_high() {
         let mut props = BTreeMap::new();
         props.insert("ro.build.type".into(), "user".into());
         let mut overrides = BTreeMap::new();
@@ -359,6 +447,6 @@ mod tests {
         let m = analyze_props(&props, &overrides);
         assert_eq!(m.len(), 1);
         assert_eq!(m[0].key, "ro.custom.test");
-        assert_eq!(m[0].expected, "ok");
+        assert_eq!(m[0].severity, "HIGH");
     }
 }

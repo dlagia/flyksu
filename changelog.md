@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.1.1
+- Fixed `service.sh` PID tracking (`$!` instead of parent `$$`) and added `/proc/<pid>/cmdline` check to prevent PID reuse collisions after reboot.
+- Made `audit` context-aware for `u:r:ksu` root shells (no false penalty on KernelSU virtual `/system/bin/su` or root shell `PATH`) and added partition fingerprint leak detection (`twrp`/`eng`/`userdebug`/`test-keys`).
+- Refined `props check` and `props sync --apply` to separate high-priority leaks (`HIGH`) from stock OEM cross-partition differences (`INFO`, e.g. Xiaomi `missi`/vendor); default sync now safely fixes only `HIGH` items (`--all` opts into OEM diffs).
+
 ## v1.1.0
 - Added full WebUI internationalization with live switcher and auto-detection: English (`EN`), Bahasa Indonesia (`ID`), and Simplified Chinese (`中文`).
 - Added trilingual documentation (`README.md`, `README.id.md`, `README.zh-CN.md`).

@@ -10,18 +10,15 @@ PID_FILE="$STATE_DIR/service.pid"
 mkdir -p "$STATE_DIR"
 chmod 0700 "$STATE_DIR"
 
-# Prevent duplicate background service loops
+# Prevent duplicate background service loops (immune to PID reuse after reboot)
 if [ -f "$PID_FILE" ]; then
-  OLD_PID="$(cat "$PID_FILE" 2>/dev/null)"
-  if [ -n "$OLD_PID" ] && kill -0 "$OLD_PID" 2>/dev/null; then
+  OLD_PID="$(cat "$PID_FILE" 2>/dev/null | tr -dc '0-9')"
+  if [ -n "$OLD_PID" ] && [ -r "/proc/$OLD_PID/cmdline" ] && grep -q "service.sh" "/proc/$OLD_PID/cmdline" 2>/dev/null; then
     exit 0
   fi
 fi
 
 (
-  echo $$ > "$PID_FILE"
-  chmod 0600 "$PID_FILE"
-
   i=0
   while [ "$(getprop sys.boot_completed)" != "1" ] && [ "$i" -lt 120 ]; do
     sleep 2
@@ -42,6 +39,9 @@ fi
     "$BIN" --state-dir "$STATE_DIR" guard avc-check >/dev/null 2>&1
     sleep "$INTERVAL"
   done
-
-  rm -f "$PID_FILE"
 ) &
+
+CHILD_PID=$!
+echo "$CHILD_PID" > "$PID_FILE"
+chmod 0600 "$PID_FILE"
+exit 0

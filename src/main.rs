@@ -36,7 +36,7 @@ COMMANDS:
   status                  Quick combined summary (audit score + guard + overlay + props)
   audit                   Scan mounts, SELinux, fs traces, env, props, kernel cmdline
   props check             Check cross-partition fingerprint/model/security prop consistency
-  props sync [--apply]    Preview or apply consistent props via resetprop -n
+  props sync [--apply]    Preview or apply HIGH-priority props via resetprop -n (--all for OEM diffs)
   watch [opts]            Snapshot or monitor mounts, AVC denials, and 4.14 tracefs
                           Opts: --once | --duration <sec> --interval <sec> --pid <pid> --enable-tracefs
   guard <subcmd>          Bootloop & AVC denial protection

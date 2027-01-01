@@ -337,7 +337,7 @@
     const cmd = apply ? "props sync --apply" : "props check";
     const data = await runFlyJson(cmd);
     document.getElementById("propsMeta").textContent =
-      `${t("scanned_label")} ${data.total_props} | ${data.mismatch_count} ${t("mismatches_unit")} | resetprop: ${data.resetprop || t("missing")}`;
+      `${t("scanned_label")} ${data.total_props} | HIGH: ${data.high_mismatch_count ?? 0} | ${data.mismatch_count} ${t("mismatches_unit")} | resetprop: ${data.resetprop || t("missing")}`;
     const list = document.getElementById("propsList");
     if (!data.mismatches.length) {
       list.innerHTML = `<div class="card">${esc(t("props_all_ok"))}</div>`;
@@ -346,7 +346,7 @@
         <div class="card">
           <div class="row-between">
             <code>${esc(m.key)}</code>
-            <span class="badge MEDIUM">${esc(m.group)}</span>
+            <span class="badge ${m.severity === "HIGH" ? "HIGH" : "LOW"}">${esc(m.severity || "INFO")} &middot; ${esc(m.group)}</span>
           </div>
           <div class="muted">${esc(t("current_label"))}: <code>${esc(m.current)}</code></div>
           <div class="muted">${esc(t("expected_label"))}: <code>${esc(m.expected)}</code></div>

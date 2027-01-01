@@ -5,6 +5,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
 use crate::json::{JsonArr, JsonVal};
+use crate::props::find_leaked_fingerprints;
 use crate::sys::{load_all_props, now_unix, read_trimmed, run_cmd, RuntimeConfig};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -223,13 +224,16 @@ pub fn run_audit() -> AuditReport {
         })
         .unwrap_or_else(|| "unknown".into());
 
+    let selinux_ctx = read_trimmed("/proc/self/attr/current").unwrap_or_else(|| "unknown".into());
+    let in_ksu_root = selinux_ctx.contains("u:r:ksu:") || selinux_ctx.contains("u:r:magisk:");
+
     let susfs = detect_susfs(&kernel);
     if let Some(ref info) = susfs {
         findings.push(Finding {
             id: "susfs_detected".into(),
             category: "kernel".into(),
             severity: Severity::Pass,
-            title: "SUSFS kernel stealth layer detected".into(),
+            title: "SUSFS kernel layer detected".into(),
             detail: info.clone(),
             hint: "Kernel-level SUSFS assists hiding mounts/maps from non-root apps.".into(),
         });
@@ -266,7 +270,7 @@ pub fn run_audit() -> AuditReport {
                     id: "mounts_exposed".into(),
                     category: "mounts".into(),
                     severity: sev,
-                    title: format!("{} suspicious mount entries detected", hits.len()),
+                    title: format!("{} mount overlay entries observed", hits.len()),
                     detail: preview,
                     hint: hint.into(),
                 });
@@ -292,10 +296,7 @@ pub fn run_audit() -> AuditReport {
                 category: "selinux".into(),
                 severity: Severity::Pass,
                 title: "SELinux is Enforcing".into(),
-                detail: format!(
-                    "context={}",
-                    read_trimmed("/proc/self/attr/current").unwrap_or_else(|| "unknown".into())
-                ),
+                detail: format!("context={selinux_ctx}"),
                 hint: "Maintain Enforcing mode; avoid global setenforce 0.".into(),
             });
         }
@@ -321,7 +322,7 @@ pub fn run_audit() -> AuditReport {
         }
     }
 
-    // 3. Filesystem root binary / path traces
+    // 3. Filesystem root binary / path traces (context-aware for KernelSU virtual /system/bin/su)
     let su_paths = [
         "/su",
         "/sbin/su",
@@ -344,6 +345,15 @@ pub fn run_audit() -> AuditReport {
             title: "No standard su/root path traces found".into(),
             detail: "Checked common /su, /sbin/su, /system/*/su, /dev/.magisk paths".into(),
             hint: "Keep KSU grant list minimal.".into(),
+        });
+    } else if in_ksu_root && found_paths.len() == 1 && found_paths[0] == "/system/bin/su" {
+        findings.push(Finding {
+            id: "fs_su_ksu_virtual".into(),
+            category: "filesystem".into(),
+            severity: Severity::Pass,
+            title: "Only KernelSU virtual /system/bin/su visible in root context".into(),
+            detail: format!("context={selinux_ctx}; non-root apps do not see virtual KSU su"),
+            hint: "Keep KSU allowlist minimal so only trusted apps receive root.".into(),
         });
     } else {
         findings.push(Finding {
@@ -380,11 +390,15 @@ pub fn run_audit() -> AuditReport {
         }
     }
 
-    // 5. Environment variable leak check
+    // 5. Environment variable leak check (context-aware for root shell PATH)
     let mut env_leaks = Vec::new();
+    let mut has_ld_preload = false;
     for key in ["LD_PRELOAD", "MAGISKTMP", "KSU", "KSU_VER", "KSU_KERNEL_VER_CODE"] {
         if let Ok(v) = env::var(key) {
             if !v.is_empty() {
+                if key == "LD_PRELOAD" {
+                    has_ld_preload = true;
+                }
                 env_leaks.push(format!("{key}={v}"));
             }
         }
@@ -403,18 +417,27 @@ pub fn run_audit() -> AuditReport {
             detail: "No root/injection env markers exported".into(),
             hint: "Avoid exporting LD_PRELOAD or /data/adb in global init scripts.".into(),
         });
+    } else if in_ksu_root && !has_ld_preload {
+        findings.push(Finding {
+            id: "env_ksu_root".into(),
+            category: "environment".into(),
+            severity: Severity::Pass,
+            title: "Root shell environment markers normal for KSU shell".into(),
+            detail: env_leaks.join("; "),
+            hint: "Expected inside root shell; no LD_PRELOAD detected.".into(),
+        });
     } else {
         findings.push(Finding {
             id: "env_leaked".into(),
             category: "environment".into(),
-            severity: Severity::Low,
+            severity: if has_ld_preload { Severity::High } else { Severity::Low },
             title: format!("{} environment marker(s) present", env_leaks.len()),
             detail: env_leaks.join("; "),
-            hint: "Normal inside root shell; ensure global init.rc does not export them.".into(),
+            hint: "Avoid exporting LD_PRELOAD or /data/adb in global init scripts.".into(),
         });
     }
 
-    // 6. Boot & security properties quick check
+    // 6. Boot & security properties + leaked recovery/debug fingerprint check
     let props = load_all_props();
     let prop_issues = scan_props_quick(&props);
     if prop_issues.is_empty() {
@@ -433,7 +456,28 @@ pub fn run_audit() -> AuditReport {
             severity: Severity::High,
             title: format!("{} boot/security prop anomaly(ies)", prop_issues.len()),
             detail: prop_issues.join("; "),
-            hint: "Run `flyksu props check` and `flyksu props sync` to review safe resetprop alignment.".into(),
+            hint: "Run `flyksu props check` and `flyksu props sync --apply` to align.".into(),
+        });
+    }
+
+    let leaked_fps = find_leaked_fingerprints(&props);
+    if leaked_fps.is_empty() {
+        findings.push(Finding {
+            id: "props_fp_clean".into(),
+            category: "props".into(),
+            severity: Severity::Pass,
+            title: "Partition fingerprints free of recovery/debug tags".into(),
+            detail: "No twrp/eng/userdebug/test-keys markers in partition fingerprints".into(),
+            hint: "Keep bootimage/system fingerprints aligned to release-keys.".into(),
+        });
+    } else {
+        findings.push(Finding {
+            id: "props_fp_leaked".into(),
+            category: "props".into(),
+            severity: Severity::High,
+            title: format!("{} partition fingerprint(s) expose recovery/debug tags", leaked_fps.len()),
+            detail: leaked_fps.join("; "),
+            hint: "Run `flyksu props sync --apply` (safe mode) to align leaked fingerprints without altering stock OEM props.".into(),
         });
     }
 
@@ -447,7 +491,7 @@ pub fn run_audit() -> AuditReport {
                 severity: Severity::Medium,
                 title: "Bootloader/verifiedboot state visible in /proc/cmdline".into(),
                 detail: bad_cmd.join(", "),
-                hint: "Ensure /proc/cmdline is not world-readable or masked at kernel level (e.g. SUSFS/KSU patch).".into(),
+                hint: "Ensure /proc/cmdline is restricted or spoofed via SUSFS/KSU patch.".into(),
             });
         }
     }
