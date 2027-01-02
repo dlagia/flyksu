@@ -67,14 +67,18 @@ pub fn scan_modules(modules_dir: &Path) -> Vec<ModuleMountInfo> {
         }
         let prop = parse_kv_file(&path.join("module.prop"));
         let name = prop.get("name").cloned().unwrap_or_else(|| id.clone());
-        let disabled = path.join("disable").exists();
+        let disabled = path.join("disable").exists() || path.join("remove").exists();
         let skip_mount = path.join("skip_mount").exists();
 
         let mut partitions = Vec::new();
         let mut rel_files = Vec::new();
         for part in MOUNT_PARTITIONS {
             let pdir = path.join(part);
-            if pdir.is_dir() {
+            // Do not follow symlinks on top-level partition dirs (e.g. vendor -> /vendor).
+            if fs::symlink_metadata(&pdir)
+                .map(|m| m.file_type().is_dir())
+                .unwrap_or(false)
+            {
                 partitions.push((*part).to_string());
                 collect_rel_files(&pdir, &format!("/{part}"), &mut rel_files);
             }
@@ -431,5 +435,34 @@ mod tests {
         assert_eq!(conflicts.len(), 1);
         assert_eq!(conflicts[0].target_path, "/system/etc/hosts");
         assert_eq!(conflicts[0].modules, vec!["mod_a", "mod_b"]);
+    }
+
+    #[test]
+    fn skips_symlinked_partition_dirs_and_marks_remove_as_disabled() {
+        use std::os::unix::fs::symlink;
+        let tmp = std::env::temp_dir().join(format!("flyksu_ovl_sym_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let outside = tmp.join("outside_vendor");
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("secret.so"), b"x").unwrap();
+
+        let mods_dir = tmp.join("modules");
+        let m1 = mods_dir.join("sym_mod");
+        fs::create_dir_all(&m1).unwrap();
+        symlink(&outside, m1.join("vendor")).unwrap();
+
+        let m2 = mods_dir.join("rem_mod");
+        fs::create_dir_all(m2.join("system")).unwrap();
+        fs::write(m2.join("system").join("a"), b"1").unwrap();
+        fs::write(m2.join("remove"), b"").unwrap();
+
+        let scanned = scan_modules(&mods_dir);
+        let sym_mod = scanned.iter().find(|m| m.id == "sym_mod").unwrap();
+        assert_eq!(sym_mod.file_count, 0);
+        assert!(sym_mod.partitions.is_empty());
+
+        let rem_mod = scanned.iter().find(|m| m.id == "rem_mod").unwrap();
+        assert!(rem_mod.disabled);
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

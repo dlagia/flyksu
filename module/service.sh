@@ -10,10 +10,10 @@ PID_FILE="$STATE_DIR/service.pid"
 mkdir -p "$STATE_DIR"
 chmod 0700 "$STATE_DIR"
 
-# Prevent duplicate background service loops (immune to PID reuse after reboot)
+# Prevent duplicate background service loops (immune to PID reuse & other modules' service.sh)
 if [ -f "$PID_FILE" ]; then
   OLD_PID="$(cat "$PID_FILE" 2>/dev/null | tr -dc '0-9')"
-  if [ -n "$OLD_PID" ] && [ -r "/proc/$OLD_PID/cmdline" ] && grep -q "service.sh" "/proc/$OLD_PID/cmdline" 2>/dev/null; then
+  if [ -n "$OLD_PID" ] && [ -r "/proc/$OLD_PID/cmdline" ] && tr '\0' ' ' < "/proc/$OLD_PID/cmdline" 2>/dev/null | grep -q "flyksu/service.sh"; then
     exit 0
   fi
 fi
@@ -48,6 +48,6 @@ fi
 ) &
 
 CHILD_PID=$!
-echo "$CHILD_PID" > "$PID_FILE"
+(umask 077 && echo "$CHILD_PID" > "$PID_FILE")
 chmod 0600 "$PID_FILE"
 exit 0

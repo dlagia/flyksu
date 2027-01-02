@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.0.2
+- Fixed `overlay` scanner top-level partition directory check to use `symlink_metadata` instead of `is_dir()`, preventing symlinked partition folders (e.g. `vendor -> /vendor`) from traversing stock partitions.
+- Excluded modules queued for removal (`remove` marker) consistently in both `overlay` and `guard` module snapshots.
+- Hardened `service.sh` single-instance guard to normalize NUL-delimited `/proc/<pid>/cmdline` and match `flyksu/service.sh` specifically (prevents false collision if a reused PID belongs to another module's `service.sh`), and enforced `umask 077` in `customize.sh`/`service.sh` before creating private files.
+
 ## v2.0.1
 - Hardened `config export --out <custom_path>`, `atomic_write`, and `append_bounded_log` to create files with `0600` atomically via `OpenOptionsExt::mode(0o600)` (eliminates umask TOCTOU window and prevents world-readable custom backup files).
 - Re-translated displayed Guard **Module Integrity Watcher** results automatically when switching WebUI language (`EN / ID / 中文`).

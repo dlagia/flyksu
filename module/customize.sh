@@ -28,6 +28,7 @@ for s in post-fs-data.sh service.sh boot-completed.sh action.sh uninstall.sh; do
   [ -f "$MODPATH/$s" ] && set_perm "$MODPATH/$s" 0 0 0755
 done
 
+umask 077
 mkdir -p "$STATE_DIR"
 chmod 0700 "$STATE_DIR"
 

@@ -281,7 +281,10 @@ pub fn snapshot_enabled_modules(modules_dir: &Path) -> BTreeMap<String, String> 
         let Some(name) = entry.file_name().to_str().map(ToOwned::to_owned) else {
             continue;
         };
-        if !is_valid_module_id(&name) || path.join("disable").exists() {
+        if !is_valid_module_id(&name)
+            || path.join("disable").exists()
+            || path.join("remove").exists()
+        {
             continue;
         }
         let mtime = fs::metadata(path.join("module.prop"))
