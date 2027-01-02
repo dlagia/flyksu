@@ -22,7 +22,7 @@
 ## 安装、升级与卸载
 
 ### 首次安装
-1. 从 [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest) 下载 `flyksu-v1.7.1-arm64.zip`。
+1. 从 [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest) 下载 `flyksu-v1.8.0-arm64.zip`。
 2. 在 KernelSU Manager 中刷入压缩包。
 3. 重启一次。
 
@@ -57,9 +57,11 @@
 - **挂载表**：检查 `/proc/mounts` 中的 root/模块/可写覆盖挂载，同时自动排除原厂只读 OEM/GKI 分区（`mi_ext`、`pangu`、`my_*`、`*_dlkm`、`apex`），并检测是否同时启用多个 Zygisk 实现（`rezygisk`、`zygisksu`、`zygisk_next`、`neozygisk`）。
 - **SELinux 与文件系统**：确认 SELinux 为 `Enforcing`，检查 `/data/adb`（`0700`），检测残留 `su`/Magisk 路径（兼容 KernelSU 虚拟 `/system/bin/su`），并扫描 `/data/local/tmp` 残留调试工具（`frida*`、`ksud`、`strace` 等）。
 - **属性与环境**：校验核心启动安全属性，识别分区指纹中的 Recovery/调试标记（`twrp`、`eng`、`userdebug`、`test-keys`），检测 USB 调试（`adbd`）与 `LD_PRELOAD` 泄漏。
+- **非 root 实测探针 (`uid=65534`)**：以 root 运行时自动拉起完全降权与清空附加组的 `nobody`（`uid=65534`）隔离探针，实测验证 `/system/bin/su` 已隐藏、`/data/adb` 已拦截、`/proc/cmdline` 与 `/proc/bootconfig` 已拦截或伪装干净，且 `dmesg` 不可读。
 
-### 1b. 单应用隐身视角检测 (`flyksu inspect`)
+### 1b. 单应用与批量隐身视角检测 (`flyksu inspect`)
 - 直接从**正在运行的用户应用自身视角**检测 `/proc/<pid>/mountinfo`、`/proc/<pid>/maps`、`/proc/<pid>/environ`、`TracerPid` 与 SELinux 上下文，真实校验 KSU 卸载、SUSFS 与 Zygisk 隐藏是否生效。
+- **一键批量扫描全部应用 (`flyksu inspect --all`)**：单次扫描全部运行中的用户应用，将存在异常的应用（`评分 < 100`）置顶并标注风险项，在 WebUI 点击 **详情** 即可展开完整报告。
 - 绝不输出应用环境变量敏感值（仅匹配已知 root/注入键名），并自动排除常规 ART JIT memfd。
 
 ### 2. 属性一致性与自定义规则 (`flyksu props`)
@@ -104,8 +106,8 @@
 
 | 标签页 | 功能说明 | 常用按钮 |
 | --- | --- | --- |
-| **检测** | 系统状态综合评分（0–100，A–F 级）：SUSFS、`/proc/mounts`、SELinux、虚拟 `su`、`/data/adb`、环境变量、核心安全属性、Recovery/调试指纹泄漏、`adbd`、`/proc/cmdline`、`kptr_restrict`、`dmesg_restrict`、活跃 `tracefs`、`/data/local/tmp`、重复 Zygisk。 | **一键加固**、**复制 JSON**。 |
-| **应用检测** | 检测所选运行中用户应用自身的 `/proc/<pid>/mountinfo`、`maps`、`environ`、`TracerPid` 与 SELinux 域（0–100 评分）。 | **检测应用**、**刷新列表**。 |
+| **检测** | 系统状态综合评分（0–100，A–F 级）：SUSFS、`/proc/mounts`、SELinux、虚拟 `su`、`/data/adb`、环境变量、核心安全属性、Recovery/调试指纹泄漏、`adbd`、`/proc/cmdline`、`/proc/bootconfig`、`kptr_restrict`、`dmesg_restrict`、活跃 `tracefs`、`/data/local/tmp`、重复 Zygisk 及非 root `uid=65534` 实测探针。 | **一键加固**、**复制 JSON**。 |
+| **应用检测** | 检测单个应用或批量扫描**全部运行中用户应用**的 `/proc/<pid>/mountinfo`、`maps`、`environ`、`TracerPid` 与 SELinux 域，异常应用自动置顶。 | **检测应用**、**扫描全部应用**、**刷新列表**、**详情**。 |
 | **属性** | 检查跨分区属性（`system`、`vendor`、`product`、`odm`、`bootimage`）、安全标志，并管理 `props.conf` 自定义规则。 | **预览**、**立即同步**、**添加 / 更新规则**、**删除**。 |
 | **监控** | 兼容 4.14 内核的轻量快照：`/proc/self/mountinfo`、`dmesg`/`logcat` 中的 `avc: denied` 汇总，以及可用 `tracefs` 跟踪点。 | **立即快照**（采集当前状态并记录至 `watch.jsonl`）。 |
 | **防护** | 查看开机失败计数、救砖阶段、受保护模块、救砖已禁用列表以及每周期 `增量` / `累计` AVC 与阈值。 | **重置计数**（清零启动与阶段计数）、**恢复模块**（一键恢复被救砖禁用的模块）。 |
@@ -116,8 +118,8 @@
 
 | 菜单 | 推荐优化操作 | 实际收益 |
 | --- | --- | --- |
-| **1. 检测 (Audit)** | 点击一次 **一键加固**，修复所有 `高`/`严重` 项直至达到 `90–100 (A 级)`。 | 提前发现容易被忽略的系统暴露点（`twrp`/`eng`/`test-keys`、`dmesg_restrict=0`、`/data/local/tmp` 残留、重复 Zygisk、`adbd`）。 |
-| **2. 应用检测 (Inspect)** | 打开目标应用后在 **运行中的应用** 中选中并点击 **检测应用**，确认达到 `100/100 (A 级)`。 | 直接从**目标应用自身进程视角**（`mountinfo`、`maps`、`environ`、`TracerPid`、SELinux 域）实测 KSU 卸载、SUSFS 与 Zygisk 隐藏是否真正生效，告别盲猜。 |
+| **1. 检测 (Audit)** | 点击一次 **一键加固**，修复所有 `高`/`严重` 项直至达到 `90–100 (A 级)` 且 `uid=65534` 实测探针显示 `通过`。 | 提前发现容易被忽略的系统暴露点（`twrp`/`eng`/`test-keys`、`dmesg_restrict=0`、`/data/local/tmp` 残留、重复 Zygisk、`adbd`），并通过降权探针实证非 root 隔离有效。 |
+| **2. 应用检测 (Inspect)** | 打开日常/敏感应用后点击 **扫描全部应用**，快速定位低于 `100/100` 的应用并点击 **详情**（或单选应用点击 **检测应用**）。 | 一次性从**每个运行中应用自身的进程视角**（`mountinfo`、`maps`、`environ`、`TracerPid`、SELinux 域）全面排查，立即发现漏配的排除列表、KSU 卸载、SUSFS 或 Zygisk 作用域，告别盲猜。 |
 | **3. 属性 (Props)** | 点击 **立即同步**（安全模式仅修复 `高` 项），仅在确有需要时添加 `props.conf` 自定义规则。 | 修复 Recovery/调试指纹与不安全启动标志，同时保留原厂 OEM 分区属性（如 `missi`），绝不破坏系统原有功能。 |
 | **4. 监控 (Watch)** | 安装或更新模块后点击 **立即快照**；仅在短时排查时通过 CLI 使用 `--enable-tracefs`。 | 无需 eBPF/BTF 即可在 Linux `4.14–6.6+` 掌握 SELinux `avc: denied` 与挂载变动；RAII + 信号保护确保退出必停用跟踪，不留痕迹不耗电。 |
 | **5. 防护 (Guard)** | 保持 `rescue_mode=smart`、`max_boot_failures=3`、`protected_modules=flyksu`；改动模块后点击 **校验模块**（确认安全后点 **更新基线**）。 | 通过两阶段自动救砖避免刷错模块变砖/清数据，及时发现被篡改的模块脚本或二进制文件，并用增量 AVC 杜绝长时间开机误报。 |
@@ -180,6 +182,7 @@
 flyksu status
 flyksu audit
 flyksu inspect --list
+flyksu inspect --all                  # 批量扫描全部运行中用户应用（异常置顶）
 flyksu inspect <包名或PID>
 flyksu props check
 flyksu props sync                     # 预览（仅 HIGH 项）
@@ -245,6 +248,7 @@ flyksu logs --source guard|watch --tail 50
 | `adb_active`（USB 调试已开启） | `低` | 非调试时在系统 **开发者选项** 中关闭 **USB 调试**。 |
 | `tracefs_active`（`tracing_on=1`） | `低` | 关闭内核跟踪：`su -c 'echo 0 > /sys/kernel/tracing/tracing_on'`。 |
 | `env_leaked`（全局 `LD_PRELOAD` / `PATH` 泄漏） | `高`–`低` | 移除全局 init 脚本或相关模块中导出的 `LD_PRELOAD` 或 `/data/adb`。 |
+| `unpriv_probe_leaked`（非 root `uid=65534` 探针检测到泄漏） | `高` | 查看详情中标记为 `=exposed` 的项目：点击 **检测 -> 一键加固**（修复 `dmesg`/`data_adb`）、确认 KernelSU 隐藏（`su`），并开启 SUSFS 伪装或权限收紧（`cmdline`/`bootconfig`）。 |
 | **挂载冲突**（挂载页） | `重叠` | 两个活跃模块修改了同一目标文件；在 **挂载** 页对其中一个点击 **跳过挂载**（或禁用）后重启。 |
 
 ### 最快达到 100/100（A 级）的步骤
@@ -284,7 +288,7 @@ chmod +x build.sh
 ./build.sh
 ```
 
-编译产物位于 `dist/flyksu-v1.7.1-arm64.zip` 与 `dist/flyksu-v1.7.1-arm64.zip.sha256`。
+编译产物位于 `dist/flyksu-v1.8.0-arm64.zip` 与 `dist/flyksu-v1.8.0-arm64.zip.sha256`。
 
 ## 开源协议
 

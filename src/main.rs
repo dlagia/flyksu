@@ -37,7 +37,7 @@ GLOBAL OPTIONS:
 COMMANDS:
   status                  Quick combined summary (audit score + guard + overlay + props)
   audit                   Scan mounts, SELinux, fs traces, env, props, kernel cmdline/bootconfig
-  inspect <--list|pkg|pid> Inspect a running app's own mountinfo, maps, env, TracerPid & SELinux context
+  inspect <--list|--all|pkg|pid> Inspect one app or batch-scan all running apps (mountinfo/maps/env/TracerPid)
   props check             Check cross-partition fingerprint/model/security prop consistency
   props sync [--apply]    Preview or apply HIGH-priority props via resetprop -n (--all for OEM diffs)
   props custom <subcmd>   Manage custom props.conf rules: list | set <key> <value> | del <key>

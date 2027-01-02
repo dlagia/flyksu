@@ -2,7 +2,9 @@ use std::collections::BTreeMap;
 use std::env;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
+use std::os::unix::process::CommandExt;
 use std::path::Path;
+use std::process::Command;
 
 use crate::json::{JsonArr, JsonVal};
 use crate::props::find_leaked_fingerprints;
@@ -356,6 +358,140 @@ pub fn detect_zygisk_implementations(modules_dir: &Path) -> Vec<String> {
     }
     active.sort();
     active
+}
+
+const UNPRIV_PROBE_SCRIPT: &str = "\
+if [ -e /system/bin/su ]; then
+  if [ /system/bin/su -ef /system/bin/sh ]; then
+    echo su=ksu_virtual
+  else
+    echo su=exposed
+  fi
+else
+  echo su=hidden
+fi
+if ls /data/adb >/dev/null 2>&1; then echo data_adb=exposed; else echo data_adb=blocked; fi
+if CMD=$(cat /proc/cmdline 2>/dev/null); then
+  printf 'cmdline_raw=%s\\n' \"$CMD\"
+else
+  echo cmdline=blocked
+fi
+if BC=$(cat /proc/bootconfig 2>/dev/null); then
+  echo bootconfig_begin
+  printf '%s\\n' \"$BC\"
+  echo bootconfig_end
+elif [ -e /proc/bootconfig ]; then
+  echo bootconfig=blocked
+else
+  echo bootconfig=absent
+fi
+if [ -n \"$(dmesg 2>/dev/null | head -c 64)\" ]; then echo dmesg=exposed; else echo dmesg=blocked; fi";
+
+pub fn parse_unpriv_probe_output(raw: &str, in_ksu_root: bool) -> (Vec<String>, Vec<String>) {
+    let mut summary = Vec::new();
+    let mut leaks = Vec::new();
+    let mut in_bootconfig = false;
+    let mut bc_lines: Vec<&str> = Vec::new();
+
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed == "bootconfig_begin" {
+            in_bootconfig = true;
+            bc_lines.clear();
+            continue;
+        }
+        if trimmed == "bootconfig_end" {
+            in_bootconfig = false;
+            let bc_text = bc_lines.join("\n");
+            let state = if scan_bootconfig_text(&bc_text).is_empty() {
+                "clean"
+            } else {
+                "exposed"
+            };
+            summary.push(format!("bootconfig={state}"));
+            if state == "exposed" {
+                leaks.push("bootconfig=exposed".into());
+            }
+            continue;
+        }
+        if in_bootconfig {
+            bc_lines.push(line);
+            continue;
+        }
+        if let Some(cmd_raw) = trimmed.strip_prefix("cmdline_raw=") {
+            let state = if scan_cmdline_text(cmd_raw).is_empty() {
+                "clean"
+            } else {
+                "exposed"
+            };
+            summary.push(format!("cmdline={state}"));
+            if state == "exposed" {
+                leaks.push("cmdline=exposed".into());
+            }
+            continue;
+        }
+        let Some((k, v)) = trimmed.split_once('=') else {
+            continue;
+        };
+        if !matches!(k, "su" | "data_adb" | "cmdline" | "bootconfig" | "dmesg") || v == "absent" {
+            continue;
+        }
+        if k == "su" && v == "ksu_virtual" {
+            if in_ksu_root {
+                summary.push("su=ksu_virtual".into());
+            } else {
+                summary.push("su=exposed".into());
+                leaks.push("su=exposed".into());
+            }
+            continue;
+        }
+        summary.push(format!("{k}={v}"));
+        if v == "exposed" {
+            leaks.push(format!("{k}=exposed"));
+        }
+    }
+    (summary, leaks)
+}
+
+extern "C" {
+    fn setgroups(size: usize, list: *const u32) -> i32;
+    fn setgid(gid: u32) -> i32;
+    fn setuid(uid: u32) -> i32;
+}
+
+fn run_empirical_unpriv_probe(in_ksu_root: bool) -> Option<(Vec<String>, Vec<String>)> {
+    // Only spawn uid=65534 probe when running as root (uid=0) on Android (/system/bin/sh).
+    let my_uid = fs::metadata("/proc/self").ok().map(|m| m.uid())?;
+    if my_uid != 0 || !Path::new("/system/bin/sh").exists() {
+        return None;
+    }
+    let mut cmd = Command::new("/system/bin/sh");
+    cmd.env_clear()
+        .env("PATH", "/system/bin:/vendor/bin")
+        .args(["-c", UNPRIV_PROBE_SCRIPT]);
+    // Drop supplementary groups, gid, then uid in strict POSIX order before execve.
+    unsafe {
+        cmd.pre_exec(|| {
+            if setgroups(0, std::ptr::null()) != 0
+                || setgid(65534) != 0
+                || setuid(65534) != 0
+            {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let out = cmd.output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let parsed = parse_unpriv_probe_output(&text, in_ksu_root);
+    if parsed.0.is_empty() {
+        None
+    } else {
+        Some(parsed)
+    }
 }
 
 pub fn run_audit(modules_dir: &Path) -> AuditReport {
@@ -824,6 +960,32 @@ pub fn run_audit(modules_dir: &Path) -> AuditReport {
         });
     }
 
+    // 10. Empirical unprivileged (uid=65534) visibility probe
+    if let Some((summary, leaks)) = run_empirical_unpriv_probe(in_ksu_root) {
+        if leaks.is_empty() {
+            findings.push(Finding {
+                id: "unpriv_probe_clean".into(),
+                category: "kernel".into(),
+                severity: Severity::Pass,
+                title: "Empirical non-root probe (uid=65534) verified clean".into(),
+                detail: summary.join(", "),
+                hint: "Confirmed directly from an unprivileged process with capabilities dropped.".into(),
+            });
+        } else {
+            findings.push(Finding {
+                id: "unpriv_probe_leaked".into(),
+                category: "kernel".into(),
+                severity: Severity::High,
+                title: format!(
+                    "{} leak(s) visible to unprivileged probe (uid=65534)",
+                    leaks.len()
+                ),
+                detail: summary.join(", "),
+                hint: "Run `flyksu harden --apply` and verify KSU/SUSFS hiding for unprivileged UIDs.".into(),
+            });
+        }
+    }
+
     AuditReport::from_findings(kernel, findings)
 }
 
@@ -961,5 +1123,23 @@ androidboot.vbmeta.device_state = \"locked\"\n";
         fs::write(tmp.join("zygisksu").join("disable"), b"").unwrap();
         assert_eq!(detect_zygisk_implementations(&tmp), vec!["rezygisk"]);
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn parses_unpriv_probe_results() {
+        let clean = "su=ksu_virtual\ndata_adb=blocked\ncmdline_raw=console=tty0 androidboot.verifiedbootstate=green\nbootconfig=absent\ndmesg=blocked\n";
+        let (sum, leaks) = parse_unpriv_probe_output(clean, true);
+        assert_eq!(sum, vec!["su=ksu_virtual", "data_adb=blocked", "cmdline=clean", "dmesg=blocked"]);
+        assert!(leaks.is_empty());
+
+        let (_, leaks_non_ksu) = parse_unpriv_probe_output(clean, false);
+        assert_eq!(leaks_non_ksu, vec!["su=exposed"]);
+
+        let bad = "su=exposed\ndata_adb=blocked\ncmdline_raw=androidboot.verifiedbootstate=orange\nbootconfig_begin\nandroidboot.flash.locked = \"0\"\nbootconfig_end\ndmesg=exposed\n";
+        let (_, leaks2) = parse_unpriv_probe_output(bad, true);
+        assert_eq!(
+            leaks2,
+            vec!["su=exposed", "cmdline=exposed", "bootconfig=exposed", "dmesg=exposed"]
+        );
     }
 }

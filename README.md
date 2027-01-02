@@ -22,7 +22,7 @@ An all-in-one KernelSU module written 100% in **Pure Rust (`std`, zero external 
 ## Installation, Upgrade & Uninstall
 
 ### Fresh Install
-1. Download `flyksu-v1.7.1-arm64.zip` from [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest).
+1. Download `flyksu-v1.8.0-arm64.zip` from [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest).
 2. Flash the zip in KernelSU Manager.
 3. Reboot once.
 
@@ -57,9 +57,11 @@ Evaluates device hygiene with a 0–100 score (Grade A–F) without altering the
 - **Mounts**: inspects `/proc/mounts` for root/module/writable overlays while ignoring stock read-only OEM/GKI partitions (`mi_ext`, `pangu`, `my_*`, `*_dlkm`, `apex`), and checks for duplicate active Zygisk implementations (`rezygisk`, `zygisksu`, `zygisk_next`, `neozygisk`).
 - **SELinux & Filesystem**: confirms SELinux `Enforcing`, checks `/data/adb` (`0700`), detects stray `su`/Magisk paths (context-aware for KernelSU virtual `/system/bin/su`), and scans `/data/local/tmp` for leftover debug tools (`frida*`, `ksud`, `strace`, etc.).
 - **Props & Environment**: verifies core verified-boot flags, catches leaked recovery/debug tags (`twrp`, `eng`, `userdebug`, `test-keys`) in partition fingerprints, checks USB Debugging (`adbd`), and flags `LD_PRELOAD` leaks.
+- **Empirical Non-Root Probe (`uid=65534`)**: when running as root, spawns an isolated capability- and group-dropped `nobody` (`uid=65534`) shell probe to verify first-hand that `/system/bin/su` is hidden, `/data/adb` is blocked, `/proc/cmdline` & `/proc/bootconfig` are blocked or spoofed clean, and `dmesg` is blocked.
 
-### 1b. Per-App Stealth Inspector (`flyksu inspect`)
+### 1b. Per-App & Batch Stealth Inspector (`flyksu inspect`)
 - Inspects a **running user app's own perspective** (`/proc/<pid>/mountinfo`, `/proc/<pid>/maps`, `/proc/<pid>/environ`, `TracerPid`, and SELinux domain) to verify that KSU umount, SUSFS, and Zygisk hiding are truly effective for that app.
+- **Batch Scan All Apps (`flyksu inspect --all`)**: scans every running user app in a single pass, ranks any leaked apps (`score < 100`) at the top with leak tags, and lets you tap **Detail** in the WebUI to drill into any app's full report.
 - Never dumps arbitrary app environment values/secrets (checks only known root/injection keys) and ignores standard ART JIT memfd entries.
 
 ### 2. Property Consistency & Custom Rules (`flyksu props`)
@@ -104,8 +106,8 @@ Evaluates device hygiene with a 0–100 score (Grade A–F) without altering the
 
 | Tab | What it does | Key buttons |
 | --- | --- | --- |
-| **Audit** | Scores system hygiene (0–100, Grade A–F): SUSFS, `/proc/mounts`, SELinux, virtual `su`, `/data/adb`, env, security props, recovery/debug fingerprint leaks, `adbd`, `/proc/cmdline`, `kptr_restrict`, `dmesg_restrict`, active `tracefs`, `/data/local/tmp`, duplicate Zygisk. | **Harden**, **Copy JSON**. |
-| **Inspect** | Evaluates a selected running app's own `/proc/<pid>/mountinfo`, `maps`, `environ`, `TracerPid`, and SELinux domain (0–100 score). | **Inspect App**, **Reload Apps**. |
+| **Audit** | Scores system hygiene (0–100, Grade A–F): SUSFS, `/proc/mounts`, SELinux, virtual `su`, `/data/adb`, env, security props, recovery/debug fingerprint leaks, `adbd`, `/proc/cmdline`, `/proc/bootconfig`, `kptr_restrict`, `dmesg_restrict`, active `tracefs`, `/data/local/tmp`, duplicate Zygisk, and empirical `uid=65534` non-root visibility probe. | **Harden**, **Copy JSON**. |
+| **Inspect** | Evaluates one running app or batch-scans **all running user apps** (`/proc/<pid>/mountinfo`, `maps`, `environ`, `TracerPid`, SELinux domain) and ranks leaked apps first. | **Inspect App**, **Scan All Apps**, **Reload Apps**, **Detail**. |
 | **Props** | Compares partition properties (`system`, `vendor`, `product`, `odm`, `bootimage`), security flags, and manages custom `props.conf` rules. | **Dry-Run**, **Sync Now**, **Add / Update Rule**, **Delete**. |
 | **Watch** | Linux 4.14-safe snapshot of `/proc/self/mountinfo`, recent `avc: denied` counts from `dmesg`/`logcat`, and available `tracefs` tracepoints. | **Snapshot** (capture fresh state and append to `watch.jsonl`). |
 | **Guard** | Displays boot failure counter, rescue wave, protected modules, rescue-disabled list, and per-interval `avc_delta` vs threshold. | **Reset Counter** (reset boot/wave counter), **Recover Modules** (re-enable modules disabled by Rescue). |
@@ -116,8 +118,8 @@ Evaluates device hygiene with a 0–100 score (Grade A–F) without altering the
 
 | Menu | Optimal Setup / Action | Real-World Benefit |
 | --- | --- | --- |
-| **1. Audit** | Tap **Harden** once and resolve any `HIGH`/`CRITICAL` findings until score reaches `90–100 (Grade A)`. | Catches overlooked system leaks (`twrp`/`eng`/`test-keys`, `dmesg_restrict=0`, `/data/local/tmp` leftovers, duplicate Zygisk, `adbd`) before sensitive apps see them. |
-| **2. Inspect** | Launch any target app, pick it in **Running App**, tap **Inspect App**, and verify `100/100 (Grade A)`. | Proves from the **app's own process view** (`mountinfo`, `maps`, `environ`, `TracerPid`, SELinux domain) that KSU umount, SUSFS, and Zygisk hiding actually work—no guesswork. |
+| **1. Audit** | Tap **Harden** once and resolve any `HIGH`/`CRITICAL` findings until score reaches `90–100 (Grade A)` and `uid=65534` probe reports `PASS`. | Catches overlooked system leaks (`twrp`/`eng`/`test-keys`, `dmesg_restrict=0`, `/data/local/tmp` leftovers, duplicate Zygisk, `adbd`) and empirically proves non-root isolation before sensitive apps see them. |
+| **2. Inspect** | Tap **Scan All Apps** after opening your daily/sensitive apps to catch any app below `100/100`, then tap **Detail** (or pick a single app and tap **Inspect App**). | Audits every running app at once from each **app's own process view** (`mountinfo`, `maps`, `environ`, `TracerPid`, SELinux domain) so you immediately spot any misconfigured denylist, KSU umount, SUSFS, or Zygisk scope—no guesswork. |
 | **3. Props** | Tap **Sync Now** (safe `HIGH`-only mode) and add custom rules in `props.conf` only when specifically needed. | Eliminates leaked recovery/debug partition fingerprints and insecure boot flags while leaving stock OEM ROM props (`missi`, vendor strings) intact so ROM features never break. |
 | **4. Watch** | Take a **Snapshot** after installing/updating modules; use CLI `--enable-tracefs` only for short debugging sessions. | Reveals hidden SELinux `avc: denied` spikes and mount changes across Linux `4.14–6.6+` without eBPF/BTF overhead; RAII + signal guard ensures zero leftover kernel tracing or battery drain. |
 | **5. Guard** | Keep `rescue_mode=smart`, `max_boot_failures=3`, `protected_modules=flyksu`, and tap **Verify Modules** after module changes (then **Update Baseline** once confirmed safe). | Prevents bricking/wiping on bad module flashes via automatic 2-wave bootloop recovery, flags unexpected script/binary modifications, and avoids false uptime AVC alarms via per-interval delta. |
@@ -180,6 +182,7 @@ Binary path: `/data/adb/modules/flyksu/bin/flyksu` (run as root via `su -c`).
 flyksu status
 flyksu audit
 flyksu inspect --list
+flyksu inspect --all                  # Batch-scan all running user apps (leaked first)
 flyksu inspect <package_or_pid>
 flyksu props check
 flyksu props sync                     # Dry-run (HIGH items only)
@@ -245,6 +248,7 @@ Use this table to resolve every warning shown in the **Audit** or **Overlay** ta
 | `adb_active` (USB Debugging active) | `LOW` | Turn off **USB Debugging** in Android **Developer Options** when not actively debugging. |
 | `tracefs_active` (`tracing_on=1`) | `LOW` | Disable kernel tracing: `su -c 'echo 0 > /sys/kernel/tracing/tracing_on'`. |
 | `env_leaked` (`LD_PRELOAD` / global `PATH`) | `HIGH`–`LOW` | Remove `LD_PRELOAD` or `/data/adb` exports from global init scripts or offending modules. |
+| `unpriv_probe_leaked` (empirical `uid=65534` probe saw leak) | `HIGH` | Check which item reported `=exposed` in detail: run **Audit -> Harden** (`dmesg`/`data_adb`), verify KernelSU hiding (`su`), and enable SUSFS/permission restriction (`cmdline`/`bootconfig`). |
 | **Overlay Mount Conflict** (Overlay tab) | `OVERLAP` | Two active modules modify the same target file. Tap **Skip Mount** on one module (or disable it) and reboot. |
 
 ### Fastest Path to 100/100 (Grade A)
@@ -284,7 +288,7 @@ chmod +x build.sh
 ./build.sh
 ```
 
-Outputs `dist/flyksu-v1.7.1-arm64.zip` and `dist/flyksu-v1.7.1-arm64.zip.sha256`.
+Outputs `dist/flyksu-v1.8.0-arm64.zip` and `dist/flyksu-v1.8.0-arm64.zip.sha256`.
 
 ## License
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.8.0
+- Added **Batch Multi-App Stealth Scan** (`flyksu inspect --all` + 1-tap **Scan All Apps** button in WebUI **Inspect** tab): scans all running user apps in one pass, ranks leaked apps (`score < 100`) at the top with clickable **Detail** drill-down.
+- Added **Empirical Unprivileged (`uid=65534` / `nobody`) Audit Probe** inside `flyksu audit`: spawns a capability- and group-dropped `/system/bin/sh` probe when running as root to empirically verify `/system/bin/su` hidden, `/data/adb` blocked, `/proc/cmdline` & `/proc/bootconfig` blocked or spoofed clean, and `dmesg` blocked (`unpriv_probe_clean` / `unpriv_probe_leaked`).
+- Updated EN / ID / 中文 WebUI translations and detailed GitHub documentation for both features.
+
 ## v1.7.1
 - Fixed `inspect` unreadable `mountinfo` error using a distinct `app_mounts_unreadable` finding ID (prevents mislabeling failed reads as clean in WebUI) and narrowed `riru` maps matching to `libriru` to avoid substring false positives.
 - Capped `guard verify` FNV-1a file hashing at 16 MiB (falling back to size+mtime for huge binaries) so integrity scans stay instant.

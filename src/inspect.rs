@@ -378,6 +378,84 @@ pub fn inspect_process(pid: u32, package: &str) -> Result<(u32, AuditReport), St
 
 pub fn handle_inspect(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String> {
     let first = args.first().map(String::as_str).unwrap_or("--list");
+    if first == "--all" || first == "all" {
+        let apps = list_running_apps();
+        let mut results: Vec<(u32, u32, String, u32, &'static str, u64, Vec<String>)> = Vec::new();
+        for a in &apps {
+            let Ok((uid, rep)) = inspect_process(a.pid, &a.package) else {
+                continue;
+            };
+            let leak_ids: Vec<String> = rep
+                .findings
+                .iter()
+                .filter(|f| f.severity != Severity::Pass)
+                .map(|f| f.id.clone())
+                .collect();
+            let issues = leak_ids.len() as u64;
+            results.push((
+                a.pid,
+                uid,
+                a.package.clone(),
+                rep.score,
+                rep.grade,
+                issues,
+                leak_ids,
+            ));
+        }
+        // Sort lowest score (most leaks) first, then alphabetically by package.
+        results.sort_by(|a, b| a.3.cmp(&b.3).then_with(|| a.2.cmp(&b.2)));
+        let leaked_count = results.iter().filter(|r| r.5 > 0).count() as u64;
+        let clean_count = (results.len() as u64).saturating_sub(leaked_count);
+
+        if cfg.json {
+            let mut arr = JsonArr::new();
+            for (pid, uid, pkg, score, grade, issues, leak_ids) in &results {
+                arr.push(
+                    JsonVal::obj()
+                        .uint("pid", *pid as u64)
+                        .uint("uid", *uid as u64)
+                        .str("package", pkg)
+                        .uint("score", *score as u64)
+                        .str("grade", *grade)
+                        .uint("issues", *issues)
+                        .field("leaks", JsonArr::from_strings(leak_ids))
+                        .build(),
+                );
+            }
+            let out = JsonVal::obj()
+                .str("mode", "all")
+                .uint("scanned", results.len() as u64)
+                .uint("leaked", leaked_count)
+                .uint("clean", clean_count)
+                .field("results", arr.build())
+                .build();
+            println!("{}", out.to_json_string());
+        } else {
+            println!(
+                "FlyKSU Batch App Inspect | Scanned: {} | Leaked: {} | Clean: {}",
+                results.len(),
+                leaked_count,
+                clean_count
+            );
+            for (pid, _, pkg, score, grade, issues, leak_ids) in &results {
+                if *issues > 0 {
+                    println!(
+                        "  [LEAK {:3}/100 {}] pid={:<6} {} -> [{}]",
+                        score,
+                        grade,
+                        pid,
+                        pkg,
+                        leak_ids.join(", ")
+                    );
+                }
+            }
+            if leaked_count == 0 {
+                println!("  All {} running user app(s) passed 100/100.", results.len());
+            }
+        }
+        return Ok(());
+    }
+
     if first == "--list" || first == "list" {
         let apps = list_running_apps();
         if cfg.json {

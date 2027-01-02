@@ -35,8 +35,14 @@
       inspect_manual_label: "Or Package / PID",
       inspect_placeholder: "e.g. com.android.chrome or PID",
       inspect_run: "Inspect App",
+      inspect_all: "Scan All Apps",
+      inspect_scanning: "Scanning...",
       inspect_reload: "Reload Apps",
       inspect_none: "No running user apps found",
+      inspect_leaked_label: "Leaked",
+      inspect_clean_label: "Clean",
+      inspect_batch_all_clean: "All running user apps passed 100/100.",
+      inspect_detail_btn: "Detail",
       integrity_title: "Module Integrity Watcher",
       integrity_hint: "Verify scripts and binaries in /data/adb/modules against saved baseline.",
       verify_modules: "Verify Modules",
@@ -140,6 +146,7 @@
       toast_rule_deleted: "Custom rule deleted",
       toast_invalid_prop_key: "Invalid property key format",
       toast_inspect_need_target: "Select or enter a running app/PID",
+      toast_batch_done: "Batch scan finished",
       toast_baseline_updated: "Module integrity baseline updated",
       toast_verify_done: "Integrity check finished",
       // Severity & state badges
@@ -241,6 +248,10 @@
       audit_hint_zygisk_single: "Keep only one Zygisk implementation enabled and restrict LSPosed scope.",
       audit_title_zygisk_conflict: "{n} Zygisk implementations active simultaneously",
       audit_hint_zygisk_conflict: "Disable duplicate Zygisk modules so only one implementation runs at a time.",
+      audit_title_unpriv_probe_clean: "Empirical non-root probe (uid=65534) verified clean",
+      audit_hint_unpriv_probe_clean: "Confirmed directly from an unprivileged process with capabilities dropped.",
+      audit_title_unpriv_probe_leaked: "{n} leak(s) visible to unprivileged probe (uid=65534)",
+      audit_hint_unpriv_probe_leaked: "Tap Harden and verify KernelSU/SUSFS hiding for unprivileged UIDs.",
       // Per-app inspect findings
       audit_title_app_mounts_clean: "App mount namespace is clean",
       audit_hint_app_mounts_clean: "KSU umount / SUSFS mount hiding is effective for this process.",
@@ -308,8 +319,14 @@
       inspect_manual_label: "Atau Nama Paket / PID",
       inspect_placeholder: "misal com.android.chrome atau PID",
       inspect_run: "Inspeksi App",
+      inspect_all: "Pindai Semua",
+      inspect_scanning: "Memindai...",
       inspect_reload: "Muat Daftar App",
       inspect_none: "Tidak ada aplikasi user yang sedang berjalan",
+      inspect_leaked_label: "Bocor",
+      inspect_clean_label: "Bersih",
+      inspect_batch_all_clean: "Semua aplikasi user yang berjalan lolos 100/100.",
+      inspect_detail_btn: "Detail",
       integrity_title: "Pemantau Integritas Modul",
       integrity_hint: "Bandingkan skrip & binary di /data/adb/modules terhadap baseline tersimpan.",
       verify_modules: "Cek Integritas",
@@ -413,6 +430,7 @@
       toast_rule_deleted: "Aturan kustom dihapus",
       toast_invalid_prop_key: "Format kunci properti tidak valid",
       toast_inspect_need_target: "Pilih atau isi paket/PID aplikasi",
+      toast_batch_done: "Pemindaian massal selesai",
       toast_baseline_updated: "Baseline integritas modul diperbarui",
       toast_verify_done: "Pemeriksaan integritas selesai",
       // Severity & state badges
@@ -514,6 +532,10 @@
       audit_hint_zygisk_single: "Pertahankan hanya 1 modul Zygisk aktif dan batasi scope LSPosed.",
       audit_title_zygisk_conflict: "{n} implementasi Zygisk aktif bersamaan",
       audit_hint_zygisk_conflict: "Nonaktifkan modul Zygisk ganda agar hanya 1 implementasi yang berjalan.",
+      audit_title_unpriv_probe_clean: "Uji empiris non-root (uid=65534) terbukti bersih",
+      audit_hint_unpriv_probe_clean: "Dikonfirmasi langsung dari proses non-root tanpa hak akses khusus.",
+      audit_title_unpriv_probe_leaked: "{n} kebocoran terlihat oleh uji non-root (uid=65534)",
+      audit_hint_unpriv_probe_leaked: "Tekan Hardening dan pastikan penyembunyian KernelSU/SUSFS aktif untuk UID non-root.",
       // Per-app inspect findings
       audit_title_app_mounts_clean: "Mount namespace aplikasi bersih",
       audit_hint_app_mounts_clean: "KSU umount / SUSFS mount-hide bekerja efektif pada proses ini.",
@@ -581,8 +603,14 @@
       inspect_manual_label: "或手动输入包名 / PID",
       inspect_placeholder: "例如 com.android.chrome 或 PID",
       inspect_run: "检测应用",
+      inspect_all: "扫描全部应用",
+      inspect_scanning: "扫描中...",
       inspect_reload: "刷新列表",
       inspect_none: "未发现正在运行的用户应用",
+      inspect_leaked_label: "异常",
+      inspect_clean_label: "干净",
+      inspect_batch_all_clean: "所有运行中的用户应用均通过 100/100 检测。",
+      inspect_detail_btn: "详情",
       integrity_title: "模块完整性监控",
       integrity_hint: "对比 /data/adb/modules 中的脚本与二进制文件是否相对基线发生变更。",
       verify_modules: "校验模块",
@@ -686,6 +714,7 @@
       toast_rule_deleted: "自定义规则已删除",
       toast_invalid_prop_key: "属性键格式无效",
       toast_inspect_need_target: "请选择或输入运行中的应用/PID",
+      toast_batch_done: "批量扫描完成",
       toast_baseline_updated: "模块完整性基线已更新",
       toast_verify_done: "完整性校验完成",
       // Severity & state badges
@@ -787,6 +816,10 @@
       audit_hint_zygisk_single: "保持仅启用单个 Zygisk 实现并精简 LSPosed 作用域。",
       audit_title_zygisk_conflict: "同时启用了 {n} 个 Zygisk 实现",
       audit_hint_zygisk_conflict: "请禁用重复的 Zygisk 模块，避免冲突与重复内存痕迹。",
+      audit_title_unpriv_probe_clean: "非 root 实测探针 (uid=65534) 验证干净",
+      audit_hint_unpriv_probe_clean: "已通过已降权的非特权进程直接验证。",
+      audit_title_unpriv_probe_leaked: "非 root 探针 (uid=65534) 检测到 {n} 项可见泄漏",
+      audit_hint_unpriv_probe_leaked: "请点击“一键加固”并确认 KernelSU/SUSFS 对普通 UID 的隐藏规则已生效。",
       // Per-app inspect findings
       audit_title_app_mounts_clean: "应用挂载命名空间干净",
       audit_hint_app_mounts_clean: "KSU 卸载 / SUSFS 挂载隐藏已对该进程生效。",
@@ -831,6 +864,7 @@
   let cbSeq = 0;
   let lastAuditJson = "";
   let lastInspectData = null;
+  let lastInspectBatch = null;
   let currentLang = detectInitialLang();
   let currentLogSource = "guard";
   let isRefreshing = false;
@@ -996,6 +1030,77 @@
     ).join("");
     if (prev && apps.some((a) => String(a.pid) === prev)) sel.value = prev;
     if (lastInspectData) renderInspectData(lastInspectData);
+    if (lastInspectBatch) renderInspectBatch(lastInspectBatch);
+  }
+
+  function renderInspectBatch(data) {
+    const box = document.getElementById("inspectBatchBox");
+    if (!data || !box) return;
+    const rows = data.results || [];
+    const summaryBadge = (data.leaked || 0) === 0
+      ? `<span class="badge PASS">${esc(t("sev_PASS"))}</span>`
+      : `<span class="badge HIGH">${esc(data.leaked)} ${esc(t("inspect_leaked_label"))}</span>`;
+    let html = `
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">${esc(t("scanned_label"))}: ${esc(data.scanned ?? rows.length)} | ${esc(t("inspect_leaked_label"))}: ${esc(data.leaked ?? 0)} | ${esc(t("inspect_clean_label"))}: ${esc(data.clean ?? 0)}</div>
+          ${summaryBadge}
+        </div>
+        ${(data.leaked || 0) === 0 ? `<div class="muted">${esc(t("inspect_batch_all_clean"))}</div>` : ""}
+      </div>
+    `;
+    html += rows.map((r) => {
+      const sevClass = r.issues === 0 ? "PASS" : (r.score < 75 ? "HIGH" : "MEDIUM");
+      const leakLine = r.issues > 0 && Array.isArray(r.leaks) && r.leaks.length
+        ? `<div class="muted"><code>${esc(r.leaks.join(", "))}</code></div>`
+        : "";
+      return `
+        <div class="card mod-row">
+          <div class="mod-info">
+            <div class="mod-title-line">
+              <strong>${esc(r.package)}</strong>
+              <span class="badge ${sevClass}">${esc(r.score)}/100 ${esc(r.grade)}</span>
+            </div>
+            <div class="muted">PID ${esc(r.pid)} &middot; UID ${esc(r.uid)} &middot; ${esc(r.issues)} ${esc(t("issues_unit"))}</div>
+            ${leakLine}
+          </div>
+          <button class="btn compact inspect-batch-item" data-pid="${esc(r.pid)}">${esc(t("inspect_detail_btn"))}</button>
+        </div>
+      `;
+    }).join("");
+    box.innerHTML = html;
+    box.querySelectorAll(".inspect-batch-item").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const pid = String(btn.dataset.pid || "");
+        if (!/^\d{1,7}$/.test(pid)) return;
+        try {
+          await runInspectTarget(pid);
+          document.getElementById("inspectScoreCard").scrollIntoView({ behavior: "smooth", block: "nearest" });
+        } catch (err) { toast(err.message); }
+      });
+    });
+  }
+
+  async function runInspectAll() {
+    const btn = document.getElementById("inspectAllBtn");
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = t("inspect_scanning");
+    }
+    try {
+      const data = await runFlyJson("inspect --all");
+      lastInspectBatch = data;
+      lastInspectData = null;
+      document.getElementById("inspectScoreCard").classList.add("hidden");
+      document.getElementById("inspectList").innerHTML = "";
+      renderInspectBatch(data);
+      toast(`${t("toast_batch_done")} (${data.scanned ?? 0})`);
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = t("inspect_all");
+      }
+    }
   }
 
   function renderInspectData(data) {
@@ -1010,10 +1115,10 @@
     document.getElementById("inspectList").innerHTML = renderFindingsHtml(data.findings || []);
   }
 
-  async function runInspectTarget() {
+  async function runInspectTarget(overrideTarget = "") {
     const manual = document.getElementById("inspectTargetInput").value.trim();
     const selVal = document.getElementById("inspectAppSelect").value;
-    const target = manual || selVal;
+    const target = overrideTarget || manual || selVal;
     if (!target) {
       toast(t("toast_inspect_need_target"));
       return;
@@ -1331,6 +1436,7 @@
     } catch (e) { toast(e.message); }
   });
   document.getElementById("inspectRunBtn").addEventListener("click", () => runInspectTarget().catch((e) => toast(e.message)));
+  document.getElementById("inspectAllBtn").addEventListener("click", () => runInspectAll().catch((e) => toast(e.message)));
   document.getElementById("inspectReloadAppsBtn").addEventListener("click", () =>
     loadInspectApps().then(() => toast(t("toast_refreshed"))).catch((e) => toast(e.message))
   );
