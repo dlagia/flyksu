@@ -22,7 +22,7 @@ Modul KernelSU serba-ada yang ditulis 100% dalam **Pure Rust (`std`, tanpa crate
 ## Instalasi, Update & Hapus Modul
 
 ### Instalasi Baru
-1. Unduh `flyksu-v1.5.1-arm64.zip` dari [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest).
+1. Unduh `flyksu-v1.6.0-arm64.zip` dari [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest).
 2. Flash zip melalui KernelSU Manager.
 3. Reboot 1x.
 
@@ -87,7 +87,7 @@ Menilai kebersihan sistem dengan skor 0–100 (Grade A–F) tanpa mengubah siste
 
 ### 7. Konfigurasi & Log (`flyksu config` / `flyksu logs`)
 - Validasi allowlist + rentang nilai ketat untuk `flyksu.conf` dan `guard.conf` dengan penulisan atomik `0600`.
-- Backup & pulihkan konfigurasi tervalidasi (`config export` / `config import`, plus tombol 1-klik **Backup Config** / **Pulihkan Config** di WebUI Pengaturan yang tersimpan privat di `/data/adb/flyksu/backup.conf` `0600` tanpa jejak di `/sdcard`).
+- Backup & pemulihan tervalidasi tanpa terminal & tanpa jejak di `/sdcard`: **Salin Backup** (clipboard), **Import File** (Android file picker), **Pulihkan dari Teks** (tempel teks), plus backup lokal privat (`/data/adb/flyksu/backup.conf` `0600`) dengan validasi atomik 2-tahap.
 - Pembaca log ekor terbatas untuk `guard.log` dan `watch.jsonl` (maks 200 baris per permintaan).
 
 ---
@@ -164,8 +164,8 @@ flyksu overlay profile save <nama>
 flyksu overlay profile apply <stealth|full|nama>
 flyksu config get
 flyksu config set <kunci> <nilai>
-flyksu config export [--out /data/adb/flyksu/backup.conf]
-flyksu config import [--in /data/adb/flyksu/backup.conf]
+flyksu config export [--stdout | --out /data/adb/flyksu/backup.conf]
+flyksu config import [--in /data/adb/flyksu/backup.conf | --b64 <base64>]
 flyksu logs --source guard|watch --tail 50
 ```
 
@@ -244,7 +244,7 @@ chmod +x build.sh
 ./build.sh
 ```
 
-Menghasilkan `dist/flyksu-v1.5.1-arm64.zip` dan `dist/flyksu-v1.5.1-arm64.zip.sha256`.
+Menghasilkan `dist/flyksu-v1.6.0-arm64.zip` dan `dist/flyksu-v1.6.0-arm64.zip.sha256`.
 
 ## Lisensi
 

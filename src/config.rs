@@ -13,6 +13,7 @@ const SELF_MODULE_ID: &str = "flyksu";
 const BACKUP_HEADER: &str = "# flyksu-backup-v1";
 const BACKUP_SECTIONS: &[&str] = &["flyksu.conf", "guard.conf", "props.conf", "profiles.conf"];
 const MAX_BACKUP_BYTES: u64 = 64 * 1024;
+const MAX_B64_LEN: usize = 90_000;
 
 #[derive(Clone, Debug)]
 pub struct RuntimePrefs {
@@ -201,13 +202,66 @@ fn is_valid_prop_key(k: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
 }
 
-pub fn export_config_bundle(state_dir: &Path, out_path: &Path, dry_run: bool) -> Result<usize, String> {
-    validate_backup_path(out_path)?;
+/// Strict pure-Rust RFC 4648 Base64 decoder (zero external crates).
+pub fn decode_base64(input: &str) -> Result<Vec<u8>, String> {
+    let cleaned: Vec<u8> = input
+        .bytes()
+        .filter(|b| !b.is_ascii_whitespace())
+        .collect();
+    if cleaned.is_empty() {
+        return Err("base64 backup payload is empty".into());
+    }
+    if cleaned.len() > MAX_B64_LEN {
+        return Err(format!("base64 payload too large (max {MAX_B64_LEN} chars)"));
+    }
+    if cleaned.len() % 4 != 0 {
+        return Err("invalid base64 length".into());
+    }
+
+    fn val(b: u8) -> Option<u8> {
+        match b {
+            b'A'..=b'Z' => Some(b - b'A'),
+            b'a'..=b'z' => Some(b - b'a' + 26),
+            b'0'..=b'9' => Some(b - b'0' + 52),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    }
+
+    let mut out = Vec::with_capacity((cleaned.len() / 4) * 3);
+    let chunks = cleaned.chunks_exact(4);
+    let total_chunks = chunks.len();
+    for (idx, chunk) in chunks.enumerate() {
+        let is_last = idx + 1 == total_chunks;
+        let a = val(chunk[0]).ok_or("invalid base64 character")?;
+        let b = val(chunk[1]).ok_or("invalid base64 character")?;
+        let pad2 = chunk[2] == b'=';
+        let pad3 = chunk[3] == b'=';
+        if (pad2 || pad3) && !is_last {
+            return Err("invalid base64 padding position".into());
+        }
+        if pad2 && !pad3 {
+            return Err("invalid base64 padding".into());
+        }
+        out.push((a << 2) | (b >> 4));
+        if !pad2 {
+            let c = val(chunk[2]).ok_or("invalid base64 character")?;
+            out.push((b << 4) | (c >> 2));
+            if !pad3 {
+                let d = val(chunk[3]).ok_or("invalid base64 character")?;
+                out.push((c << 6) | d);
+            }
+        }
+    }
+    Ok(out)
+}
+
+pub fn build_config_bundle_string(state_dir: &Path) -> (String, usize) {
     let mut buf = String::from(BACKUP_HEADER);
     buf.push('\n');
     let mut entries = 0usize;
 
-    // Emit normalized active runtime + guard configs so defaults are explicit.
     let prefs = RuntimePrefs::load(state_dir);
     let gcfg = GuardConfig::load(state_dir);
     let protected: Vec<String> = gcfg.protected_modules.into_iter().collect();
@@ -236,6 +290,12 @@ pub fn export_config_bundle(state_dir: &Path, out_path: &Path, dry_run: bool) ->
             }
         }
     }
+    (buf, entries)
+}
+
+pub fn export_config_bundle(state_dir: &Path, out_path: &Path, dry_run: bool) -> Result<usize, String> {
+    validate_backup_path(out_path)?;
+    let (buf, entries) = build_config_bundle_string(state_dir);
 
     if !dry_run {
         if out_path.starts_with(state_dir) {
@@ -254,18 +314,13 @@ pub fn export_config_bundle(state_dir: &Path, out_path: &Path, dry_run: bool) ->
     Ok(entries)
 }
 
-pub fn import_config_bundle(state_dir: &Path, in_path: &Path, dry_run: bool) -> Result<usize, String> {
-    validate_backup_path(in_path)?;
-    let meta = fs::metadata(in_path)
-        .map_err(|e| format!("failed to stat backup {}: {e}", in_path.display()))?;
-    if meta.len() > MAX_BACKUP_BYTES {
+pub fn import_config_str(state_dir: &Path, raw: &str, dry_run: bool) -> Result<usize, String> {
+    if (raw.len() as u64) > MAX_BACKUP_BYTES {
         return Err(format!(
-            "backup file too large ({} bytes, max {MAX_BACKUP_BYTES})",
-            meta.len()
+            "backup content too large ({} bytes, max {MAX_BACKUP_BYTES})",
+            raw.len()
         ));
     }
-    let raw = fs::read_to_string(in_path)
-        .map_err(|e| format!("failed to read backup {}: {e}", in_path.display()))?;
 
     let mut section: Option<&str> = None;
     let mut staged_settings: Vec<(String, String)> = Vec::new();
@@ -300,7 +355,6 @@ pub fn import_config_bundle(state_dir: &Path, in_path: &Path, dry_run: bool) -> 
         let v = raw_v.trim();
         match section {
             Some("flyksu.conf") | Some("guard.conf") => {
-                // Validate without mutating disk yet.
                 set_config_value(state_dir, k, v, true)?;
                 staged_settings.push((k.to_string(), v.to_string()));
                 restored += 1;
@@ -334,6 +388,10 @@ pub fn import_config_bundle(state_dir: &Path, in_path: &Path, dry_run: bool) -> 
         }
     }
 
+    if restored == 0 && !has_props_sec && !has_profiles_sec {
+        return Err("backup contains no valid FlyKSU configuration entries".into());
+    }
+
     // Pass 2: commit all validated entries atomically.
     if !dry_run {
         for (k, v) in &staged_settings {
@@ -347,6 +405,27 @@ pub fn import_config_bundle(state_dir: &Path, in_path: &Path, dry_run: bool) -> 
         }
     }
     Ok(restored)
+}
+
+pub fn import_config_bundle(state_dir: &Path, in_path: &Path, dry_run: bool) -> Result<usize, String> {
+    validate_backup_path(in_path)?;
+    let meta = fs::metadata(in_path)
+        .map_err(|e| format!("failed to stat backup {}: {e}", in_path.display()))?;
+    if meta.len() > MAX_BACKUP_BYTES {
+        return Err(format!(
+            "backup file too large ({} bytes, max {MAX_BACKUP_BYTES})",
+            meta.len()
+        ));
+    }
+    let raw = fs::read_to_string(in_path)
+        .map_err(|e| format!("failed to read backup {}: {e}", in_path.display()))?;
+    import_config_str(state_dir, &raw, dry_run)
+}
+
+pub fn import_config_b64(state_dir: &Path, b64: &str, dry_run: bool) -> Result<usize, String> {
+    let bytes = decode_base64(b64)?;
+    let raw = String::from_utf8(bytes).map_err(|_| "backup payload is not valid UTF-8".to_string())?;
+    import_config_str(state_dir, &raw, dry_run)
 }
 
 pub fn handle_config(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String> {
@@ -404,16 +483,33 @@ pub fn handle_config(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String>
         }
         "export" => {
             let mut out_path = cfg.state_dir.join("backup.conf");
+            let mut to_stdout = false;
             let mut i = 1;
             while i < args.len() {
-                if args[i] == "--out" {
-                    i += 1;
-                    let p = args.get(i).ok_or("--out requires a file path")?;
-                    out_path = PathBuf::from(p);
-                } else {
-                    return Err(format!("unknown config export option '{}'", args[i]));
+                match args[i].as_str() {
+                    "--stdout" => to_stdout = true,
+                    "--out" => {
+                        i += 1;
+                        let p = args.get(i).ok_or("--out requires a file path")?;
+                        out_path = PathBuf::from(p);
+                    }
+                    other => return Err(format!("unknown config export option '{other}'")),
                 }
                 i += 1;
+            }
+            if to_stdout {
+                let (content, count) = build_config_bundle_string(&cfg.state_dir);
+                if cfg.json {
+                    let out = JsonVal::obj()
+                        .str("action", "config-export")
+                        .uint("entries", count as u64)
+                        .str("content", &content)
+                        .build();
+                    println!("{}", out.to_json_string());
+                } else {
+                    print!("{content}");
+                }
+                return Ok(());
             }
             let count = export_config_bundle(&cfg.state_dir, &out_path, cfg.dry_run)?;
             if cfg.json {
@@ -431,33 +527,47 @@ pub fn handle_config(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String>
         }
         "import" => {
             let mut in_path = cfg.state_dir.join("backup.conf");
+            let mut b64_arg: Option<String> = None;
             let mut i = 1;
             while i < args.len() {
-                if args[i] == "--in" {
-                    i += 1;
-                    let p = args.get(i).ok_or("--in requires a file path")?;
-                    in_path = PathBuf::from(p);
-                } else {
-                    return Err(format!("unknown config import option '{}'", args[i]));
+                match args[i].as_str() {
+                    "--in" => {
+                        i += 1;
+                        let p = args.get(i).ok_or("--in requires a file path")?;
+                        in_path = PathBuf::from(p);
+                    }
+                    "--b64" => {
+                        i += 1;
+                        let s = args.get(i).ok_or("--b64 requires a base64 payload")?;
+                        b64_arg = Some(s.clone());
+                    }
+                    other => return Err(format!("unknown config import option '{other}'")),
                 }
                 i += 1;
             }
-            let count = import_config_bundle(&cfg.state_dir, &in_path, cfg.dry_run)?;
+            let (count, source_label) = if let Some(ref b64) = b64_arg {
+                (import_config_b64(&cfg.state_dir, b64, cfg.dry_run)?, "inline-b64".to_string())
+            } else {
+                (
+                    import_config_bundle(&cfg.state_dir, &in_path, cfg.dry_run)?,
+                    in_path.display().to_string(),
+                )
+            };
             if cfg.json {
                 let out = JsonVal::obj()
                     .str("action", "config-import")
-                    .str("path", in_path.display().to_string())
+                    .str("path", source_label)
                     .uint("entries", count as u64)
                     .bool("dry_run", cfg.dry_run)
                     .build();
                 println!("{}", out.to_json_string());
             } else {
-                println!("Restored {count} config entries from {}", in_path.display());
+                println!("Restored {count} config entries from {source_label}");
             }
             Ok(())
         }
         other => Err(format!(
-            "unknown config subcommand '{other}' (expected: get | set <key> <value> | export [--out <path>] | import [--in <path>])"
+            "unknown config subcommand '{other}' (expected: get | set <key> <value> | export [--stdout|--out <path>] | import [--in <path>|--b64 <b64>])"
         )),
     }
 }
@@ -574,6 +684,24 @@ mod tests {
         assert_eq!(GuardConfig::load(&dst).max_boot_failures, 4);
 
         let _ = fs::remove_dir_all(&src);
+        let _ = fs::remove_dir_all(&dst);
+    }
+
+    #[test]
+    fn decodes_base64_and_imports_atomically() {
+        assert_eq!(decode_base64("Zmx5a3N1").unwrap(), b"flyksu");
+        assert_eq!(decode_base64("YWJjZA==").unwrap(), b"abcd");
+        assert_eq!(decode_base64("YWJjZGU=").unwrap(), b"abcde");
+        assert!(decode_base64("bad!char").is_err());
+        assert!(decode_base64("abc").is_err());
+
+        // "[flyksu.conf]\nauto_props_sync=true\n" in base64:
+        let b64 = "W2ZseWtzdS5jb25mXQphdXRvX3Byb3BzX3N5bmM9dHJ1ZQo=";
+        let dst = std::env::temp_dir().join(format!("flyksu_b64_dst_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dst);
+        let n = import_config_b64(&dst, b64, false).unwrap();
+        assert_eq!(n, 1);
+        assert!(RuntimePrefs::load(&dst).auto_props_sync);
         let _ = fs::remove_dir_all(&dst);
     }
 }

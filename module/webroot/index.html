@@ -149,9 +149,22 @@
             <input id="cfgProtected" type="text" placeholder="flyksu,zygisk">
           </label>
         </div>
+      </div>
+
+      <div class="card">
+        <div class="title" data-i18n="backup_card_title">Backup &amp; Restore</div>
         <div class="action-row">
-          <button id="backupCfgBtn" class="btn" data-i18n="backup_cfg">Backup Config</button>
-          <button id="restoreCfgBtn" class="btn" data-i18n="restore_cfg">Restore Config</button>
+          <button id="backupCfgBtn" class="btn" data-i18n="backup_local">Backup Local</button>
+          <button id="restoreCfgBtn" class="btn" data-i18n="restore_local">Restore Local</button>
+        </div>
+        <div class="action-row">
+          <button id="copyBackupBtn" class="btn primary" data-i18n="copy_backup">Copy Backup</button>
+          <button id="importFileBtn" class="btn" data-i18n="import_file">Import File</button>
+          <input id="importFileInput" type="file" accept=".conf,.txt,text/plain" class="hidden">
+        </div>
+        <textarea id="backupText" class="backup-box" rows="4" spellcheck="false" data-i18n-placeholder="backup_placeholder" placeholder="Paste backup text here to restore..."></textarea>
+        <div class="action-row">
+          <button id="importTextBtn" class="btn warn" data-i18n="apply_backup_text">Restore from Text</button>
         </div>
       </div>
 

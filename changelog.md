@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.6.0
+- Added zero-terminal, zero-`/sdcard` WebUI Backup & Restore workflow: **Copy Backup** (`config export --stdout` to clipboard/textarea), **Import File** (Android system file picker), and **Restore from Text** (inline paste) backed by a pure-Rust RFC 4648 Base64 decoder (`config import --b64`) with strict 2-pass atomic validation.
+- Kept private local backup/restore (`/data/adb/flyksu/backup.conf` `0600`) available in 1 tap alongside EN/ID/ZH translations.
+
 ## v1.5.1
 - Hardened WebUI **Backup Config** / **Restore Config** to store backups exclusively inside root-only `/data/adb/flyksu/backup.conf` (`0600`) instead of shared `/sdcard/Download`, preventing storage-based filename/module-list exposure to non-root apps.
 - Made `config import` strictly atomic (two-pass validate-before-write) with a 64 KB size cap so malformed backups never partially modify existing settings.

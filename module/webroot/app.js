@@ -32,8 +32,13 @@
       full_profile: "Full Profile",
       config_title: "Configuration",
       save: "Save",
-      backup_cfg: "Backup Config",
-      restore_cfg: "Restore Config",
+      backup_card_title: "Backup & Restore",
+      backup_local: "Backup Local",
+      restore_local: "Restore Local",
+      copy_backup: "Copy Backup",
+      import_file: "Import File",
+      apply_backup_text: "Restore from Text",
+      backup_placeholder: "Paste backup text here to restore...",
       cfg_auto_props: "Auto Props Sync on boot",
       cfg_auto_harden: "Auto Kernel Hardening on boot",
       cfg_interval: "Service AVC Interval (sec, 30-86400)",
@@ -100,7 +105,10 @@
       toast_hardened: "Hardening applied",
       toast_harden_ok: "Already hardened",
       toast_backup_ok: "Backup saved to /data/adb/flyksu/backup.conf (0600)",
+      toast_backup_copied: "Backup copied to clipboard",
       toast_restore_ok: "Config restored",
+      toast_backup_empty: "Paste backup text first",
+      toast_backup_too_large: "Backup file exceeds 64 KB limit",
       // Severity & state badges
       sev_PASS: "PASS",
       sev_LOW: "LOW",
@@ -243,8 +251,13 @@
       full_profile: "Profil Penuh",
       config_title: "Konfigurasi",
       save: "Simpan",
-      backup_cfg: "Backup Config",
-      restore_cfg: "Pulihkan Config",
+      backup_card_title: "Backup & Pemulihan",
+      backup_local: "Backup Lokal",
+      restore_local: "Pulihkan Lokal",
+      copy_backup: "Salin Backup",
+      import_file: "Import File",
+      apply_backup_text: "Pulihkan dari Teks",
+      backup_placeholder: "Tempel teks backup di sini untuk memulihkan...",
       cfg_auto_props: "Sinkron Properti Otomatis saat Boot",
       cfg_auto_harden: "Hardening Kernel Otomatis saat Boot",
       cfg_interval: "Interval Cek AVC Servis (dtk, 30-86400)",
@@ -311,7 +324,10 @@
       toast_hardened: "Hardening diterapkan",
       toast_harden_ok: "Sudah ter-hardening",
       toast_backup_ok: "Backup disimpan privat di /data/adb/flyksu/backup.conf (0600)",
+      toast_backup_copied: "Teks backup disalin ke clipboard",
       toast_restore_ok: "Konfigurasi dipulihkan",
+      toast_backup_empty: "Tempel teks backup terlebih dahulu",
+      toast_backup_too_large: "Ukuran file backup melebihi batas 64 KB",
       // Severity & state badges
       sev_PASS: "AMAN",
       sev_LOW: "RENDAH",
@@ -454,8 +470,13 @@
       full_profile: "完整配置",
       config_title: "参数配置",
       save: "保存",
-      backup_cfg: "备份配置",
-      restore_cfg: "恢复配置",
+      backup_card_title: "备份与恢复",
+      backup_local: "本地备份",
+      restore_local: "本地恢复",
+      copy_backup: "复制备份",
+      import_file: "导入文件",
+      apply_backup_text: "从文本恢复",
+      backup_placeholder: "在此粘贴备份文本即可恢复...",
       cfg_auto_props: "开机自动同步属性",
       cfg_auto_harden: "开机自动内核加固",
       cfg_interval: "后台 AVC 检测间隔 (秒, 30-86400)",
@@ -522,7 +543,10 @@
       toast_hardened: "已应用内核加固",
       toast_harden_ok: "已处于加固状态",
       toast_backup_ok: "已私密备份至 /data/adb/flyksu/backup.conf (0600)",
+      toast_backup_copied: "备份文本已复制到剪贴板",
       toast_restore_ok: "配置已恢复",
+      toast_backup_empty: "请先粘贴备份文本",
+      toast_backup_too_large: "备份文件超过 64 KB 限制",
       // Severity & state badges
       sev_PASS: "通过",
       sev_LOW: "低",
@@ -694,6 +718,26 @@
       const key = el.getAttribute("data-i18n");
       if (key) el.textContent = t(key);
     });
+    document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+      const key = el.getAttribute("data-i18n-placeholder");
+      if (key) el.setAttribute("placeholder", t(key));
+    });
+  }
+
+  function toBase64Utf8(str) {
+    const bytes = new TextEncoder().encode(str);
+    if (bytes.length > 65536) {
+      throw new Error(t("toast_backup_too_large"));
+    }
+    let bin = "";
+    for (let i = 0; i < bytes.length; i++) {
+      bin += String.fromCharCode(bytes[i]);
+    }
+    const b64 = btoa(bin);
+    if (!/^[A-Za-z0-9+/=]+$/.test(b64)) {
+      throw new Error("Invalid base64 encoding");
+    }
+    return b64;
   }
 
   function esc(str) {
@@ -1045,6 +1089,55 @@
       toast(`${t("toast_restore_ok")} (${res.entries ?? 0})`);
       await loadSettings();
     } catch (e) { toast(e.message); }
+  });
+  document.getElementById("copyBackupBtn").addEventListener("click", async () => {
+    try {
+      const res = await runFlyJson("config export --stdout");
+      const content = String(res.content || "");
+      const box = document.getElementById("backupText");
+      if (box) box.value = content;
+      try {
+        await navigator.clipboard.writeText(content);
+        toast(t("toast_backup_copied"));
+      } catch (_) {
+        toast(t("toast_clipboard_err"));
+      }
+    } catch (e) { toast(e.message); }
+  });
+  document.getElementById("importFileBtn").addEventListener("click", () => {
+    document.getElementById("importFileInput").click();
+  });
+  document.getElementById("importFileInput").addEventListener("change", async (e) => {
+    const input = e.target;
+    const file = input.files && input.files[0];
+    input.value = "";
+    if (!file) return;
+    if (file.size > 65536) {
+      toast(t("toast_backup_too_large"));
+      return;
+    }
+    try {
+      const text = await file.text();
+      const b64 = toBase64Utf8(text);
+      const res = await runFlyJson(`config import --b64 ${b64}`);
+      toast(`${t("toast_restore_ok")} (${res.entries ?? 0})`);
+      await loadSettings();
+    } catch (err) { toast(err.message); }
+  });
+  document.getElementById("importTextBtn").addEventListener("click", async () => {
+    const box = document.getElementById("backupText");
+    const text = (box ? box.value : "").trim();
+    if (!text) {
+      toast(t("toast_backup_empty"));
+      return;
+    }
+    try {
+      const b64 = toBase64Utf8(text);
+      const res = await runFlyJson(`config import --b64 ${b64}`);
+      if (box) box.value = "";
+      toast(`${t("toast_restore_ok")} (${res.entries ?? 0})`);
+      await loadSettings();
+    } catch (err) { toast(err.message); }
   });
   document.getElementById("logGuardBtn").addEventListener("click", () => loadLogs("guard").catch((e) => toast(e.message)));
   document.getElementById("logWatchBtn").addEventListener("click", () => loadLogs("watch").catch((e) => toast(e.message)));

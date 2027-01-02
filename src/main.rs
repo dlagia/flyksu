@@ -44,7 +44,7 @@ COMMANDS:
                           Subcmds: status | boot-start | boot-ok | avc-check | reset | recover
   overlay <subcmd>        Selective per-module mount & conflict manager
                           Subcmds: list | plan | toggle <id> --skip-mount|--mount | profile <list|save|apply> [name]
-  config <subcmd>         Manage FlyKSU settings: get | set <k> <v> | export [--out p] | import [--in p]
+  config <subcmd>         Manage settings: get | set <k> <v> | export [--stdout|--out p] | import [--in p|--b64 s]
   harden [--apply]        Check or apply safe kernel hardening (dmesg_restrict, kptr_restrict, /data/adb 0700)
   logs [opts]             Read bounded recent log entries (--source guard|watch --tail N)"
     );

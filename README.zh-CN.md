@@ -22,7 +22,7 @@
 ## 安装、升级与卸载
 
 ### 首次安装
-1. 从 [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest) 下载 `flyksu-v1.5.1-arm64.zip`。
+1. 从 [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest) 下载 `flyksu-v1.6.0-arm64.zip`。
 2. 在 KernelSU Manager 中刷入压缩包。
 3. 重启一次。
 
@@ -87,7 +87,7 @@
 
 ### 7. 配置与日志 (`flyksu config` / `flyksu logs`)
 - 对 `flyksu.conf` 与 `guard.conf` 进行严格白名单和范围校验，以 `0600` 权限原子写入。
-- 支持校验备份与恢复（`config export` / `config import`，以及 WebUI 设置页一键 **备份配置** / **恢复配置**，私密保存在 `/data/adb/flyksu/backup.conf` `0600`，不在 `/sdcard` 留下任何痕迹）。
+- 无需终端且不在 `/sdcard` 留痕的校验备份与恢复：**复制备份**（剪贴板）、**导入文件**（Android 系统文件选择器）、**从文本恢复**（粘贴文本），以及私密本地备份（`/data/adb/flyksu/backup.conf` `0600`），全程两阶段原子校验。
 - 有界读取 `guard.log` 与 `watch.jsonl` 末尾日志（单次最多 200 行）。
 
 ---
@@ -164,8 +164,8 @@ flyksu overlay profile save <配置名>
 flyksu overlay profile apply <stealth|full|配置名>
 flyksu config get
 flyksu config set <键> <值>
-flyksu config export [--out /data/adb/flyksu/backup.conf]
-flyksu config import [--in /data/adb/flyksu/backup.conf]
+flyksu config export [--stdout | --out /data/adb/flyksu/backup.conf]
+flyksu config import [--in /data/adb/flyksu/backup.conf | --b64 <base64>]
 flyksu logs --source guard|watch --tail 50
 ```
 
@@ -244,7 +244,7 @@ chmod +x build.sh
 ./build.sh
 ```
 
-编译产物位于 `dist/flyksu-v1.5.1-arm64.zip` 与 `dist/flyksu-v1.5.1-arm64.zip.sha256`。
+编译产物位于 `dist/flyksu-v1.6.0-arm64.zip` 与 `dist/flyksu-v1.6.0-arm64.zip.sha256`。
 
 ## 开源协议
 
