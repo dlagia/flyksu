@@ -333,6 +333,43 @@ pub fn detect_zygisk_implementations(modules_dir: &Path) -> Vec<String> {
     active
 }
 
+/// Detect active Play Integrity / PIF module implementations (passive, read-only).
+pub fn detect_pif_implementations(modules_dir: &Path) -> Vec<String> {
+    const PIF_IMPLS: &[&str] = &[
+        "playintegrityfix",
+        "playintegrityfork",
+        "playintegritynext",
+        "pif_inject",
+        "autopif2",
+        "pif",
+    ];
+    let mut active = Vec::new();
+    let Ok(entries) = fs::read_dir(modules_dir) else {
+        return active;
+    };
+    for entry in entries.flatten() {
+        let Ok(ft) = entry.file_type() else {
+            continue;
+        };
+        if !ft.is_dir() {
+            continue;
+        }
+        let path = entry.path();
+        if path.join("disable").exists() || path.join("remove").exists() {
+            continue;
+        }
+        let Some(id) = entry.file_name().to_str().map(ToOwned::to_owned) else {
+            continue;
+        };
+        let lower = id.to_ascii_lowercase();
+        if PIF_IMPLS.iter().any(|p| lower == *p) {
+            active.push(id);
+        }
+    }
+    active.sort();
+    active
+}
+
 const UNPRIV_PROBE_SCRIPT: &str = "\
 if [ -e /system/bin/su ]; then
   if [ /system/bin/su -ef /system/bin/sh ]; then
@@ -933,6 +970,28 @@ pub fn run_audit(modules_dir: &Path) -> AuditReport {
         });
     }
 
+    // 9b. Duplicate Play Integrity / PIF implementation conflict check (passive)
+    let pifs = detect_pif_implementations(modules_dir);
+    if pifs.len() == 1 {
+        findings.push(Finding {
+            id: "pif_single".into(),
+            category: "props".into(),
+            severity: Severity::Pass,
+            title: "Single Play Integrity module active".into(),
+            detail: format!("active={}", pifs[0]),
+            hint: "Keep only one Play Integrity module active to avoid conflicting hooks/props.".into(),
+        });
+    } else if pifs.len() > 1 {
+        findings.push(Finding {
+            id: "pif_conflict".into(),
+            category: "props".into(),
+            severity: Severity::High,
+            title: format!("{} Play Integrity modules active simultaneously", pifs.len()),
+            detail: pifs.join(", "),
+            hint: "Disable duplicate Play Integrity modules so only one implementation runs at a time.".into(),
+        });
+    }
+
     // 10. Empirical unprivileged (uid=65534) visibility probe
     if let Some((summary, leaks)) = run_empirical_unpriv_probe(in_ksu_root) {
         if leaks.is_empty() {
@@ -1239,6 +1298,25 @@ androidboot.vbmeta.device_state = \"locked\"\n";
 
         fs::write(tmp.join("zygisksu").join("disable"), b"").unwrap();
         assert_eq!(detect_zygisk_implementations(&tmp), vec!["rezygisk"]);
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn detects_single_vs_duplicate_pif_implementations() {
+        let tmp = std::env::temp_dir().join(format!("flyksu_pif_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(tmp.join("playintegrityfix")).unwrap();
+        fs::create_dir_all(tmp.join("tricky_store")).unwrap();
+        assert_eq!(detect_pif_implementations(&tmp), vec!["playintegrityfix"]);
+
+        fs::create_dir_all(tmp.join("playintegrityfork")).unwrap();
+        assert_eq!(
+            detect_pif_implementations(&tmp),
+            vec!["playintegrityfix", "playintegrityfork"]
+        );
+
+        fs::write(tmp.join("playintegrityfork").join("disable"), b"").unwrap();
+        assert_eq!(detect_pif_implementations(&tmp), vec!["playintegrityfix"]);
         let _ = fs::remove_dir_all(&tmp);
     }
 

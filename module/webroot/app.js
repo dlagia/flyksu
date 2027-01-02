@@ -20,6 +20,7 @@
       tab_overlay: "Overlay",
       tab_settings: "Settings",
       diag_score: "Diagnostics Score",
+      quick_fix: "Quick Fix",
       harden_now: "Harden",
       copy_json: "Copy JSON",
       save_baseline: "Save Baseline",
@@ -145,6 +146,8 @@
       toast_preview_ok: "Dry-run updated",
       toast_hardened: "Hardening applied",
       toast_harden_ok: "Already hardened",
+      toast_quick_fix_applied: "Quick Fix applied",
+      toast_quick_fix_clean: "Already optimal (nothing to fix)",
       toast_backup_ok: "Backup saved to /data/adb/flyksu/backup.conf (0600)",
       toast_backup_copied: "Backup copied to clipboard",
       toast_restore_ok: "Config restored",
@@ -258,6 +261,10 @@
       audit_hint_zygisk_single: "Keep only one Zygisk implementation enabled and restrict LSPosed scope.",
       audit_title_zygisk_conflict: "{n} Zygisk implementations active simultaneously",
       audit_hint_zygisk_conflict: "Disable duplicate Zygisk modules so only one implementation runs at a time.",
+      audit_title_pif_single: "Single Play Integrity module active",
+      audit_hint_pif_single: "Keep only one Play Integrity module active to avoid conflicting hooks/props.",
+      audit_title_pif_conflict: "{n} Play Integrity modules active simultaneously",
+      audit_hint_pif_conflict: "Disable duplicate Play Integrity modules so only one implementation runs at a time.",
       audit_title_unpriv_probe_clean: "Empirical non-root probe (uid=65534) verified clean",
       audit_hint_unpriv_probe_clean: "Confirmed directly from an unprivileged process with capabilities dropped.",
       audit_title_unpriv_probe_leaked: "{n} leak(s) visible to unprivileged probe (uid=65534)",
@@ -314,6 +321,7 @@
       tab_overlay: "Overlay",
       tab_settings: "Pengaturan",
       diag_score: "Skor Diagnostik",
+      quick_fix: "Perbaiki Cepat",
       harden_now: "Hardening",
       copy_json: "Salin JSON",
       save_baseline: "Simpan Baseline",
@@ -439,6 +447,8 @@
       toast_preview_ok: "Simulasi diperbarui",
       toast_hardened: "Hardening diterapkan",
       toast_harden_ok: "Sudah ter-hardening",
+      toast_quick_fix_applied: "Perbaikan cepat diterapkan",
+      toast_quick_fix_clean: "Sudah optimal (tidak ada yang perlu diperbaiki)",
       toast_backup_ok: "Backup disimpan privat di /data/adb/flyksu/backup.conf (0600)",
       toast_backup_copied: "Teks backup disalin ke clipboard",
       toast_restore_ok: "Konfigurasi dipulihkan",
@@ -552,6 +562,10 @@
       audit_hint_zygisk_single: "Pertahankan hanya 1 modul Zygisk aktif dan batasi scope LSPosed.",
       audit_title_zygisk_conflict: "{n} implementasi Zygisk aktif bersamaan",
       audit_hint_zygisk_conflict: "Nonaktifkan modul Zygisk ganda agar hanya 1 implementasi yang berjalan.",
+      audit_title_pif_single: "Hanya 1 modul Play Integrity aktif",
+      audit_hint_pif_single: "Pertahankan hanya 1 modul Play Integrity aktif agar hook/properti tidak bentrok.",
+      audit_title_pif_conflict: "{n} modul Play Integrity aktif bersamaan",
+      audit_hint_pif_conflict: "Nonaktifkan modul Play Integrity ganda agar hanya 1 implementasi yang berjalan.",
       audit_title_unpriv_probe_clean: "Uji empiris non-root (uid=65534) terbukti bersih",
       audit_hint_unpriv_probe_clean: "Dikonfirmasi langsung dari proses non-root tanpa hak akses khusus.",
       audit_title_unpriv_probe_leaked: "{n} kebocoran terlihat oleh uji non-root (uid=65534)",
@@ -608,6 +622,7 @@
       tab_overlay: "挂载",
       tab_settings: "设置",
       diag_score: "诊断评分",
+      quick_fix: "一键修复",
       harden_now: "一键加固",
       copy_json: "复制 JSON",
       save_baseline: "保存基线",
@@ -733,6 +748,8 @@
       toast_preview_ok: "预览已更新",
       toast_hardened: "已应用内核加固",
       toast_harden_ok: "已处于加固状态",
+      toast_quick_fix_applied: "一键修复已应用",
+      toast_quick_fix_clean: "已处于最佳状态（无需修复）",
       toast_backup_ok: "已私密备份至 /data/adb/flyksu/backup.conf (0600)",
       toast_backup_copied: "备份文本已复制到剪贴板",
       toast_restore_ok: "配置已恢复",
@@ -846,6 +863,10 @@
       audit_hint_zygisk_single: "保持仅启用单个 Zygisk 实现并精简 LSPosed 作用域。",
       audit_title_zygisk_conflict: "同时启用了 {n} 个 Zygisk 实现",
       audit_hint_zygisk_conflict: "请禁用重复的 Zygisk 模块，避免冲突与重复内存痕迹。",
+      audit_title_pif_single: "仅启用 1 个 Play Integrity 模块",
+      audit_hint_pif_single: "保持仅启用单个 Play Integrity 模块，避免钩子或属性冲突。",
+      audit_title_pif_conflict: "同时启用了 {n} 个 Play Integrity 模块",
+      audit_hint_pif_conflict: "请禁用重复的 Play Integrity 模块，避免冲突。",
       audit_title_unpriv_probe_clean: "非 root 实测探针 (uid=65534) 验证干净",
       audit_hint_unpriv_probe_clean: "已通过已降权的非特权进程直接验证。",
       audit_title_unpriv_probe_leaked: "非 root 探针 (uid=65534) 检测到 {n} 项可见泄漏",
@@ -1490,6 +1511,23 @@
   });
 
   document.getElementById("refreshBtn").addEventListener("click", () => refreshActive(true));
+  document.getElementById("quickFixBtn").addEventListener("click", async () => {
+    const btn = document.getElementById("quickFixBtn");
+    if (btn) btn.disabled = true;
+    try {
+      const res = await runFlyJson("fix --apply");
+      if (res.total_applied > 0) {
+        toast(`${t("toast_quick_fix_applied")} (${res.total_applied})`);
+      } else {
+        toast(t("toast_quick_fix_clean"));
+      }
+      await loadAudit(false);
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
   document.getElementById("hardenBtn").addEventListener("click", async () => {
     try {
       const res = await runFlyJson("harden --apply");

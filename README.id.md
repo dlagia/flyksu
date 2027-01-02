@@ -22,7 +22,7 @@ Modul KernelSU serba-ada yang ditulis 100% dalam **Pure Rust (`std`, tanpa crate
 ## Instalasi, Update & Hapus Modul
 
 ### Instalasi Baru
-1. Unduh `flyksu-v1.9.0-arm64.zip` dari [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest).
+1. Unduh `flyksu-v2.0.0-arm64.zip` dari [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest).
 2. Flash zip melalui KernelSU Manager.
 3. Reboot 1x.
 
@@ -44,8 +44,7 @@ Modul KernelSU serba-ada yang ditulis 100% dalam **Pure Rust (`std`, tanpa crate
    - Ubah **Hardening Kernel Otomatis saat Boot** menjadi `Aktif` (menerapkan `dmesg_restrict=1`, `kptr_restrict=2`, `/data/adb 0700`).
    - Tambahkan modul penting ke **Modul Terlindungi** bila perlu (pisah koma, contoh: `flyksu,rezygisk`; `flyksu` selalu dilindungi).
    - Tekan **Simpan**.
-4. Buka tab **Properti** -> tekan **Sinkronkan** (menutup leak `TINGGI` saat itu juga).
-5. Buka tab **Audit** -> tekan **Hardening** -> pastikan skor (`100/100`) -> tekan **Simpan Baseline** agar setiap update modul/kernel di masa depan langsung menandai kebocoran baru secara otomatis.
+4. Buka tab **Audit** -> tekan **Perbaiki Cepat** (otomatis menjalankan sinkron properti `TINGGI` + hardening kernel + matikan `tracefs` lupa aktif dalam 1 klik) -> pastikan `100/100 (Grade A)` -> tekan **Simpan Baseline**.
 
 ---
 
@@ -56,7 +55,8 @@ Menilai kebersihan sistem dengan skor 0–100 (Grade A–F) tanpa mengubah siste
 - **Kernel & Boot**: mendeteksi `SUSFS`, memeriksa `/proc/cmdline` dan `/proc/bootconfig` (peka izin `0440`/`0400`), `kernel.kptr_restrict`, `kernel.dmesg_restrict`, serta `tracefs` aktif (`tracing_on=1`).
 - **Mount**: memeriksa `/proc/mounts` untuk overlay root/modul/writable sambil mengabaikan partisi stok read-only bawaan OEM/GKI (`mi_ext`, `pangu`, `my_*`, `*_dlkm`, `apex`), serta mendeteksi konflik implementasi Zygisk ganda (`rezygisk`, `zygisksu`, `zygisk_next`, `neozygisk`).
 - **SELinux & Sistem Berkas**: memastikan SELinux `Enforcing`, memeriksa izin `/data/adb` (`0700`), mendeteksi sisa path `su`/Magisk (peka terhadap `/system/bin/su` virtual KernelSU), serta memindai `/data/local/tmp` dari alat debug sisa (`frida*`, `ksud`, `strace`, dll.).
-- **Properti & Environment**: memverifikasi flag verified-boot inti, menangkap tag recovery/debug (`twrp`, `eng`, `userdebug`, `test-keys`) pada fingerprint partisi, mengecek USB Debugging (`adbd`), dan menandai kebocoran `LD_PRELOAD`.
+- **Properti & Environment**: memverifikasi flag verified-boot inti, menangkap tag recovery/debug (`twrp`, `eng`, `userdebug`, `test-keys`) pada fingerprint partisi, mengecek USB Debugging (`adbd`), menandai kebocoran `LD_PRELOAD`, dan mendeteksi konflik modul Play Integrity / PIF ganda (`playintegrityfix`, `playintegrityfork`, `playintegritynext`, `pif_inject`, `autopif2`).
+- **Perbaiki Cepat 1-Klik (`flyksu fix`)**: menggabungkan sinkron properti aman khusus `HIGH`, hardening kernel (`dmesg_restrict=1`, `kptr_restrict=2`, `/data/adb 0700`), dan mematikan `tracing_on=0` yang lupa aktif dalam 1 langkah aman.
 - **Uji Empiris Non-Root (`uid=65534`)**: saat berjalan sebagai root, otomatis menjalankan proses terisolasi `nobody` (`uid=65534`, hak & grup diturunkan penuh) untuk membuktikan langsung apakah `/system/bin/su` tersembunyi, `/data/adb` terblokir, `/proc/cmdline` & `/proc/bootconfig` terblokir atau tersamar bersih, dan `dmesg` terblokir.
 - **Perbandingan Baseline / Regresi (`audit --save-baseline`)**: menyimpan patokan kondisi bersih di `/data/adb/flyksu/audit_baseline.state` (`0600`) dan otomatis membandingkan setiap scan berikutnya (selisih skor, temuan `+BARU`, dan `-BERES`).
 
@@ -107,7 +107,7 @@ Menilai kebersihan sistem dengan skor 0–100 (Grade A–F) tanpa mengubah siste
 
 | Tab | Fungsi | Tombol Utama |
 | --- | --- | --- |
-| **Audit** | Memberi skor kebersihan sistem (0–100, Grade A–F): SUSFS, `/proc/mounts`, SELinux, `su` virtual, `/data/adb`, env, properti keamanan, leak fingerprint recovery/debug, `adbd`, `/proc/cmdline`, `/proc/bootconfig`, `kptr_restrict`, `dmesg_restrict`, `tracefs` aktif, `/data/local/tmp`, dobel Zygisk, uji empiris non-root `uid=65534`, dan **Perbandingan Baseline** otomatis. | **Hardening**, **Salin JSON**, **Simpan Baseline**. |
+| **Audit** | Memberi skor kebersihan sistem (0–100, Grade A–F): SUSFS, `/proc/mounts`, SELinux, `su` virtual, `/data/adb`, env, properti keamanan, leak fingerprint recovery/debug, `adbd`, `/proc/cmdline`, `/proc/bootconfig`, `kptr_restrict`, `dmesg_restrict`, `tracefs` aktif, `/data/local/tmp`, dobel Zygisk & Play Integrity, uji empiris non-root `uid=65534`, dan **Perbandingan Baseline** otomatis. | **Perbaiki Cepat**, **Hardening**, **Simpan Baseline**, **Salin JSON**. |
 | **Inspeksi** | Memeriksa 1 aplikasi atau memindai massal **semua aplikasi user yang berjalan** (`/proc/<pid>/mountinfo`, `maps`, `environ`, `TracerPid`, SELinux), mengurutkan yang bocor di atas, dan membandingkan terhadap baseline (`+BARU` / `-BERES`). | **Inspeksi App**, **Pindai Semua**, **Muat Daftar App**, **Simpan Baseline**, **Detail**. |
 | **Properti** | Membandingkan properti antar partisi (`system`, `vendor`, `product`, `odm`, `bootimage`), flag keamanan, dan mengelola aturan kustom `props.conf`. | **Simulasi**, **Sinkronkan**, **Tambah / Simpan Aturan**, **Hapus**. |
 | **Pantau** | Snapshot ramah kernel 4.14 untuk `/proc/self/mountinfo`, jumlah `avc: denied` dari `dmesg`/`logcat`, dan daftar tracepoint `tracefs`. | **Ambil Snapshot** (ambil data terbaru dan simpan ke `watch.jsonl`). |
@@ -119,7 +119,7 @@ Menilai kebersihan sistem dengan skor 0–100 (Grade A–F) tanpa mengubah siste
 
 | Menu | Langkah Optimasi Terbaik | Manfaat Nyata |
 | --- | --- | --- |
-| **1. Audit** | Tekan **Hardening** 1x, bereskan temuan `TINGGI`/`KRITIS` sampai `100/100 (Grade A)`, lalu tekan **Simpan Baseline**. | Menangkap kebocoran sistem, membuktikan isolasi non-root (`uid=65534`), dan otomatis memberi tanda `+BARU` bila suatu saat update modul/kernel memicu kebocoran baru. |
+| **1. Audit** | Tekan **Perbaiki Cepat** 1x untuk membereskan properti `TINGGI` + hardening + `tracefs` sekaligus, pastikan `100/100 (Grade A)`, lalu tekan **Simpan Baseline**. | Membawa pemula ke `100/100` dalam 1 klik tanpa bolak-balik tab, membuktikan isolasi non-root (`uid=65534`), menangkap konflik Zygisk/PIF ganda, dan otomatis memberi tanda `+BARU` jika ada regresi. |
 | **2. Inspeksi** | Buka aplikasi harian/sensitif, tekan **Pindai Semua**, pastikan bersih, lalu tekan **Simpan Baseline** (tekan **Detail** pada app yang bocor). | Mengaudit seluruh aplikasi aktif sekaligus dari **sudut pandang proses masing-masing app** dan langsung menangkap app yang baru bocor (`+BARU`) setelah ubah Zygisk/LSPosed/SUSFS tanpa tebak-tebakan. |
 | **3. Properti** | Tekan **Sinkronkan** (mode aman khusus `TINGGI`), dan isi **Aturan Kustom** (`props.conf`) hanya bila memang perlu. | Menutup leak fingerprint recovery/debug dan flag boot tidak aman tanpa menyentuh properti bawaan OEM (`missi`, vendor), sehingga fitur bawaan ROM tetap normal 100%. |
 | **4. Pantau** | Ambil **Snapshot** setelah pasang/update modul baru; gunakan CLI `--enable-tracefs` hanya saat debugging singkat. | Menampilkan lonjakan `avc: denied` SELinux dan perubahan mount dari kernel `4.14–6.6+` tanpa perlu eBPF/BTF; RAII + signal guard menjamin tracing selalu mati kembali (hemat baterai & nol jejak). |
@@ -197,6 +197,7 @@ Lokasi binary: `/data/adb/modules/flyksu/bin/flyksu` (jalankan sebagai root lewa
 
 flyksu status
 flyksu audit [--save-baseline]        # Audit sistem + auto bandingkan ke baseline
+flyksu fix [--apply | check]          # Perbaikan cepat 1 langkah (properti HIGH + harden + tracefs)
 flyksu inspect --list
 flyksu inspect --all [--save-baseline] # Pindai massal semua app + bandingkan baseline
 flyksu inspect <paket_atau_pid>
@@ -264,14 +265,14 @@ Gunakan tabel ini untuk menyelesaikan setiap peringatan pada tab **Audit** maupu
 | `adb_active` (USB Debugging aktif) | `RENDAH` | Matikan **USB Debugging** di **Opsi Pengembang** Android saat sedang tidak dipakai debugging. |
 | `tracefs_active` (`tracing_on=1`) | `RENDAH` | Matikan perekaman trace kernel: `su -c 'echo 0 > /sys/kernel/tracing/tracing_on'`. |
 | `env_leaked` (`LD_PRELOAD` / `PATH` global) | `TINGGI`–`RENDAH` | Hapus ekspor `LD_PRELOAD` atau `/data/adb` dari skrip init global atau modul pemicunya. |
-| `unpriv_probe_leaked` (uji empiris `uid=65534` melihat kebocoran) | `TINGGI` | Cek item berstatus `=exposed` pada detail: jalankan **Audit -> Hardening** (`dmesg`/`data_adb`), pastikan penyembunyian KernelSU (`su`), dan aktifkan spoof SUSFS/izin terbatas (`cmdline`/`bootconfig`). |
+| `unpriv_probe_leaked` (uji empiris `uid=65534` melihat kebocoran) | `TINGGI` | Cek item berstatus `=exposed` pada detail: jalankan **Audit -> Perbaiki Cepat** (`dmesg`/`data_adb`), pastikan penyembunyian KernelSU (`su`), dan aktifkan spoof SUSFS/izin terbatas (`cmdline`/`bootconfig`). |
+| `pif_conflict` (2+ modul Play Integrity aktif bersamaan) | `TINGGI` | Nonaktifkan modul Play Integrity / PIF ganda di KernelSU Manager agar hanya 1 implementasi yang aktif, lalu reboot. |
 | **Konflik Mount** (tab Overlay) | `BENTROK` | Dua modul aktif menimpa berkas target yang sama. Tekan **Lewati Mount** pada salah satu modul (atau nonaktifkan) lalu reboot. |
 
 ### Jalur Tercepat Menuju 100/100 (Grade A)
 1. **Pengaturan**: aktifkan **Sinkron Properti Otomatis saat Boot** + **Hardening Kernel Otomatis saat Boot** -> **Simpan**.
-2. **Properti**: tekan **Sinkronkan**.
-3. **Audit**: tekan **Hardening**.
-4. Matikan **USB Debugging** setelah selesai debugging, jaga `/data/local/tmp` tetap bersih, dan minimalkan overlay aktif di tab **Overlay**.
+2. **Audit**: tekan **Perbaiki Cepat** -> pastikan `100/100` -> tekan **Simpan Baseline**.
+3. Matikan **USB Debugging** setelah selesai debugging, jaga `/data/local/tmp` tetap bersih, dan minimalkan overlay aktif di tab **Overlay**.
 
 ---
 
@@ -304,7 +305,7 @@ chmod +x build.sh
 ./build.sh
 ```
 
-Menghasilkan `dist/flyksu-v1.9.0-arm64.zip` dan `dist/flyksu-v1.9.0-arm64.zip.sha256`.
+Menghasilkan `dist/flyksu-v2.0.0-arm64.zip` dan `dist/flyksu-v2.0.0-arm64.zip.sha256`.
 
 ## Lisensi
 

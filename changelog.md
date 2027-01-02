@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.0.0
+- Added **1-Tap Quick Fix (`flyksu fix [--apply|check]`)** + **Quick Fix** button in WebUI **Audit** tab: runs safe `HIGH`-only `props sync`, kernel hardening (`dmesg_restrict=1`, `kptr_restrict=2`, `/data/adb 0700`), and turns off stray active `tracefs` (`tracing_on=0`) in one step with before/after score reporting.
+- Added passive **Duplicate Play Integrity / PIF Module Conflict Check** (`pif_single` / `pif_conflict`) to `flyksu audit` to catch conflicting simultaneous PIF modules without touching keybox or secrets.
+- Full EN / ID / 中文 WebUI translations and updated Quick Start & Troubleshooting documentation.
+
 ## v1.9.0
 - Added **Audit & Batch Inspect Regression Diff (Before vs After Baseline)**:
   - `flyksu audit --save-baseline` and WebUI **Save Baseline** store a `0600` reference snapshot (`audit_baseline.state`); every subsequent audit automatically shows score delta, `+NEW` regressions, and `-FIXED` items.

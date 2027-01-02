@@ -22,7 +22,7 @@ An all-in-one KernelSU module written 100% in **Pure Rust (`std`, zero external 
 ## Installation, Upgrade & Uninstall
 
 ### Fresh Install
-1. Download `flyksu-v1.9.0-arm64.zip` from [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest).
+1. Download `flyksu-v2.0.0-arm64.zip` from [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest).
 2. Flash the zip in KernelSU Manager.
 3. Reboot once.
 
@@ -44,8 +44,7 @@ An all-in-one KernelSU module written 100% in **Pure Rust (`std`, zero external 
    - Set **Auto Kernel Hardening on boot** to `On` (applies `dmesg_restrict=1`, `kptr_restrict=2`, `/data/adb 0700`).
    - Add critical modules to **Protected Modules** if needed (comma-separated, e.g. `flyksu,rezygisk`; `flyksu` is always protected).
    - Tap **Save**.
-4. Open **Props** -> tap **Sync Now** (fixes any `HIGH` leak immediately).
-5. Open **Audit** -> tap **Harden** -> confirm score (`100/100`) -> tap **Save Baseline** so future updates automatically highlight any new leaks.
+4. Open **Audit** -> tap **Quick Fix** (applies safe `HIGH` prop sync + kernel hardening + stops stray `tracefs` in 1 tap) -> confirm `100/100 (Grade A)` -> tap **Save Baseline**.
 
 ---
 
@@ -56,7 +55,8 @@ Evaluates device hygiene with a 0–100 score (Grade A–F) without altering the
 - **Kernel & Boot**: detects `SUSFS`, checks `/proc/cmdline` and `/proc/bootconfig` (permission-aware for `0440`/`0400`), `kernel.kptr_restrict`, `kernel.dmesg_restrict`, and active `tracefs` (`tracing_on=1`).
 - **Mounts**: inspects `/proc/mounts` for root/module/writable overlays while ignoring stock read-only OEM/GKI partitions (`mi_ext`, `pangu`, `my_*`, `*_dlkm`, `apex`), and checks for duplicate active Zygisk implementations (`rezygisk`, `zygisksu`, `zygisk_next`, `neozygisk`).
 - **SELinux & Filesystem**: confirms SELinux `Enforcing`, checks `/data/adb` (`0700`), detects stray `su`/Magisk paths (context-aware for KernelSU virtual `/system/bin/su`), and scans `/data/local/tmp` for leftover debug tools (`frida*`, `ksud`, `strace`, etc.).
-- **Props & Environment**: verifies core verified-boot flags, catches leaked recovery/debug tags (`twrp`, `eng`, `userdebug`, `test-keys`) in partition fingerprints, checks USB Debugging (`adbd`), and flags `LD_PRELOAD` leaks.
+- **Props & Environment**: verifies core verified-boot flags, catches leaked recovery/debug tags (`twrp`, `eng`, `userdebug`, `test-keys`) in partition fingerprints, checks USB Debugging (`adbd`), flags `LD_PRELOAD` leaks, and detects conflicting simultaneous Play Integrity / PIF modules (`playintegrityfix`, `playintegrityfork`, `playintegritynext`, `pif_inject`, `autopif2`).
+- **1-Tap Quick Fix (`flyksu fix`)**: combines safe `HIGH`-only prop sync, kernel hardening (`dmesg_restrict=1`, `kptr_restrict=2`, `/data/adb 0700`), and turning off stray `tracing_on=0` into a single safe action.
 - **Empirical Non-Root Probe (`uid=65534`)**: when running as root, spawns an isolated capability- and group-dropped `nobody` (`uid=65534`) shell probe to verify first-hand that `/system/bin/su` is hidden, `/data/adb` is blocked, `/proc/cmdline` & `/proc/bootconfig` are blocked or spoofed clean, and `dmesg` is blocked.
 - **Regression Diff (`audit --save-baseline`)**: saves your clean audit state in `/data/adb/flyksu/audit_baseline.state` (`0600`) and automatically compares every future scan against it, flagging score changes, `+NEW` leaks, and `-FIXED` items.
 
@@ -107,7 +107,7 @@ Evaluates device hygiene with a 0–100 score (Grade A–F) without altering the
 
 | Tab | What it does | Key buttons |
 | --- | --- | --- |
-| **Audit** | Scores system hygiene (0–100, Grade A–F): SUSFS, `/proc/mounts`, SELinux, virtual `su`, `/data/adb`, env, security props, recovery/debug fingerprint leaks, `adbd`, `/proc/cmdline`, `/proc/bootconfig`, `kptr_restrict`, `dmesg_restrict`, active `tracefs`, `/data/local/tmp`, duplicate Zygisk, empirical `uid=65534` probe, and automatic **Regression Diff** vs saved baseline. | **Harden**, **Copy JSON**, **Save Baseline**. |
+| **Audit** | Scores system hygiene (0–100, Grade A–F): SUSFS, `/proc/mounts`, SELinux, virtual `su`, `/data/adb`, env, security props, recovery/debug fingerprint leaks, `adbd`, `/proc/cmdline`, `/proc/bootconfig`, `kptr_restrict`, `dmesg_restrict`, active `tracefs`, `/data/local/tmp`, duplicate Zygisk & Play Integrity modules, empirical `uid=65534` probe, and automatic **Regression Diff** vs saved baseline. | **Quick Fix**, **Harden**, **Save Baseline**, **Copy JSON**. |
 | **Inspect** | Evaluates one running app or batch-scans **all running user apps** (`/proc/<pid>/mountinfo`, `maps`, `environ`, `TracerPid`, SELinux domain), ranks leaked apps first, and compares against saved app baseline (`+NEW` / `-FIXED`). | **Inspect App**, **Scan All Apps**, **Reload Apps**, **Save Baseline**, **Detail**. |
 | **Props** | Compares partition properties (`system`, `vendor`, `product`, `odm`, `bootimage`), security flags, and manages custom `props.conf` rules. | **Dry-Run**, **Sync Now**, **Add / Update Rule**, **Delete**. |
 | **Watch** | Linux 4.14-safe snapshot of `/proc/self/mountinfo`, recent `avc: denied` counts from `dmesg`/`logcat`, and available `tracefs` tracepoints. | **Snapshot** (capture fresh state and append to `watch.jsonl`). |
@@ -119,7 +119,7 @@ Evaluates device hygiene with a 0–100 score (Grade A–F) without altering the
 
 | Menu | Optimal Setup / Action | Real-World Benefit |
 | --- | --- | --- |
-| **1. Audit** | Tap **Harden** once, resolve `HIGH`/`CRITICAL` findings until `100/100 (Grade A)`, then tap **Save Baseline**. | Catches overlooked system leaks, proves non-root isolation (`uid=65534`), and automatically alerts you with `+NEW` if any future module/kernel update breaks your setup. |
+| **1. Audit** | Tap **Quick Fix** once to resolve safe `HIGH` leaks + hardening + stray `tracefs` together, verify `100/100 (Grade A)`, then tap **Save Baseline**. | Gets beginners to `100/100` in 1 tap without jumping across tabs, proves non-root isolation (`uid=65534`), catches duplicate Zygisk/PIF modules, and auto-alerts `+NEW` regressions. |
 | **2. Inspect** | Launch your daily/sensitive apps, tap **Scan All Apps**, verify clean apps, and tap **Save Baseline** (tap **Detail** on any leaked app). | Audits every running app at once from each **app's own process view** and instantly spots newly leaked apps (`+NEW`) after Zygisk/LSPosed/SUSFS changes—zero guesswork. |
 | **3. Props** | Tap **Sync Now** (safe `HIGH`-only mode) and add custom rules in `props.conf` only when specifically needed. | Eliminates leaked recovery/debug partition fingerprints and insecure boot flags while leaving stock OEM ROM props (`missi`, vendor strings) intact so ROM features never break. |
 | **4. Watch** | Take a **Snapshot** after installing/updating modules; use CLI `--enable-tracefs` only for short debugging sessions. | Reveals hidden SELinux `avc: denied` spikes and mount changes across Linux `4.14–6.6+` without eBPF/BTF overhead; RAII + signal guard ensures zero leftover kernel tracing or battery drain. |
@@ -197,6 +197,7 @@ Binary path: `/data/adb/modules/flyksu/bin/flyksu` (run as root via `su -c`).
 
 flyksu status
 flyksu audit [--save-baseline]        # System audit + auto diff vs saved baseline
+flyksu fix [--apply | check]          # 1-step safe fix (HIGH props + harden + tracefs off)
 flyksu inspect --list
 flyksu inspect --all [--save-baseline] # Batch-scan all running user apps + baseline diff
 flyksu inspect <package_or_pid>
@@ -264,14 +265,14 @@ Use this table to resolve every warning shown in the **Audit** or **Overlay** ta
 | `adb_active` (USB Debugging active) | `LOW` | Turn off **USB Debugging** in Android **Developer Options** when not actively debugging. |
 | `tracefs_active` (`tracing_on=1`) | `LOW` | Disable kernel tracing: `su -c 'echo 0 > /sys/kernel/tracing/tracing_on'`. |
 | `env_leaked` (`LD_PRELOAD` / global `PATH`) | `HIGH`–`LOW` | Remove `LD_PRELOAD` or `/data/adb` exports from global init scripts or offending modules. |
-| `unpriv_probe_leaked` (empirical `uid=65534` probe saw leak) | `HIGH` | Check which item reported `=exposed` in detail: run **Audit -> Harden** (`dmesg`/`data_adb`), verify KernelSU hiding (`su`), and enable SUSFS/permission restriction (`cmdline`/`bootconfig`). |
+| `unpriv_probe_leaked` (empirical `uid=65534` probe saw leak) | `HIGH` | Check which item reported `=exposed` in detail: run **Audit -> Quick Fix** (`dmesg`/`data_adb`), verify KernelSU hiding (`su`), and enable SUSFS/permission restriction (`cmdline`/`bootconfig`). |
+| `pif_conflict` (2+ Play Integrity modules active) | `HIGH` | Disable duplicate Play Integrity / PIF modules in KernelSU Manager so only one implementation is active, then reboot. |
 | **Overlay Mount Conflict** (Overlay tab) | `OVERLAP` | Two active modules modify the same target file. Tap **Skip Mount** on one module (or disable it) and reboot. |
 
 ### Fastest Path to 100/100 (Grade A)
 1. **Settings**: enable **Auto Props Sync on boot** + **Auto Kernel Hardening on boot** -> **Save**.
-2. **Props**: tap **Sync Now**.
-3. **Audit**: tap **Harden**.
-4. Turn off **USB Debugging** when done debugging, keep `/data/local/tmp` clean, and minimize active overlays in **Overlay**.
+2. **Audit**: tap **Quick Fix** -> confirm `100/100` -> tap **Save Baseline**.
+3. Turn off **USB Debugging** when done debugging, keep `/data/local/tmp` clean, and minimize active overlays in **Overlay**.
 
 ---
 
@@ -304,7 +305,7 @@ chmod +x build.sh
 ./build.sh
 ```
 
-Outputs `dist/flyksu-v1.9.0-arm64.zip` and `dist/flyksu-v1.9.0-arm64.zip.sha256`.
+Outputs `dist/flyksu-v2.0.0-arm64.zip` and `dist/flyksu-v2.0.0-arm64.zip.sha256`.
 
 ## License
 

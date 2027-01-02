@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use crate::json::{JsonArr, JsonVal};
 use crate::sys::{
@@ -318,6 +319,31 @@ pub fn is_valid_prop_key(k: &str) -> bool {
             .unwrap_or(false)
         && k.bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+}
+
+/// Apply HIGH-priority property fixes safely (returns `(needed, applied_ok)`).
+pub fn apply_high_props(state_dir: &Path, apply: bool) -> Result<(u64, u64), String> {
+    let overrides = parse_kv_file(&state_dir.join("props.conf"));
+    let props = load_all_props();
+    let mismatches = analyze_props(&props, &overrides);
+    let targets: Vec<&PropMismatch> = mismatches
+        .iter()
+        .filter(|m| m.severity == "HIGH")
+        .collect();
+    let needed = targets.len() as u64;
+    if needed == 0 || !apply {
+        return Ok((needed, 0));
+    }
+    let bin = find_resetprop().ok_or_else(|| {
+        "resetprop binary not found in /data/adb/ksu/bin or PATH".to_string()
+    })?;
+    let mut applied = 0u64;
+    for m in &targets {
+        if let Ok((0, _, _)) = run_cmd(&bin, &["-n", &m.key, &m.expected]) {
+            applied += 1;
+        }
+    }
+    Ok((needed, applied))
 }
 
 pub fn handle_props(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String> {

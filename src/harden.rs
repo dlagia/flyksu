@@ -2,8 +2,11 @@ use std::fs;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::Path;
 
+use crate::audit;
 use crate::json::{JsonArr, JsonVal};
+use crate::props;
 use crate::sys::{read_trimmed, RuntimeConfig};
+use crate::watch::probe_tracefs;
 
 #[derive(Clone, Debug)]
 struct HardenItem {
@@ -150,15 +153,8 @@ fn check_data_adb_perms(apply: bool) -> HardenItem {
     }
 }
 
-pub fn handle_harden(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String> {
-    let apply = args.iter().any(|a| a == "--apply") && !cfg.dry_run;
-    for a in args {
-        if a != "--apply" && a != "check" {
-            return Err(format!("unknown harden option '{a}' (expected: [--apply])"));
-        }
-    }
-
-    let items = vec![
+fn collect_harden_items(apply: bool) -> Vec<HardenItem> {
+    vec![
         check_sysctl(
             "dmesg_restrict",
             "/proc/sys/kernel/dmesg_restrict",
@@ -172,7 +168,99 @@ pub fn handle_harden(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String>
             apply,
         ),
         check_data_adb_perms(apply),
-    ];
+    ]
+}
+
+fn disable_active_tracefs(apply: bool) -> (u64, u64) {
+    let (Some(root), _) = probe_tracefs() else {
+        return (0, 0);
+    };
+    let toggle = root.join("tracing_on");
+    if read_trimmed(&toggle).as_deref() != Some("1") {
+        return (0, 0);
+    }
+    if !apply {
+        return (1, 0);
+    }
+    if fs::write(&toggle, b"0\n").is_ok() {
+        (1, 1)
+    } else {
+        (1, 0)
+    }
+}
+
+pub fn handle_fix(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String> {
+    for a in args {
+        if a != "--apply" && a != "check" {
+            return Err(format!("unknown fix option '{a}' (expected: [--apply])"));
+        }
+    }
+    let apply = !cfg.dry_run && !args.iter().any(|a| a == "check");
+    let before = audit::run_audit(&cfg.modules_dir);
+
+    let (props_needed, props_applied) = props::apply_high_props(&cfg.state_dir, apply)?;
+    let harden_items = collect_harden_items(apply);
+    let harden_needed = harden_items.iter().filter(|x| x.needed).count() as u64;
+    let harden_applied = harden_items.iter().filter(|x| x.applied && x.ok).count() as u64;
+    let (tracefs_needed, tracefs_applied) = disable_active_tracefs(apply);
+
+    let total_needed = props_needed + harden_needed + tracefs_needed;
+    let total_applied = props_applied + harden_applied + tracefs_applied;
+    let after = if apply && total_applied > 0 {
+        audit::run_audit(&cfg.modules_dir)
+    } else {
+        before.clone()
+    };
+
+    if cfg.json {
+        let out = JsonVal::obj()
+            .bool("apply", apply)
+            .uint("before_score", before.score as u64)
+            .str("before_grade", before.grade)
+            .uint("after_score", after.score as u64)
+            .str("after_grade", after.grade)
+            .uint("props_needed", props_needed)
+            .uint("props_applied", props_applied)
+            .uint("harden_needed", harden_needed)
+            .uint("harden_applied", harden_applied)
+            .uint("tracefs_needed", tracefs_needed)
+            .uint("tracefs_applied", tracefs_applied)
+            .uint("total_needed", total_needed)
+            .uint("total_applied", total_applied)
+            .build();
+        println!("{}", out.to_json_string());
+        return Ok(());
+    }
+
+    println!(
+        "FlyKSU Quick Fix ({}) | Score: {}/100 ({}) -> {}/100 ({})",
+        if apply { "APPLY" } else { "DRY-RUN" },
+        before.score,
+        before.grade,
+        after.score,
+        after.grade
+    );
+    println!(
+        "  Props (HIGH): {}/{} | Harden: {}/{} | Tracefs off: {}/{}",
+        props_applied,
+        props_needed,
+        harden_applied,
+        harden_needed,
+        tracefs_applied,
+        tracefs_needed
+    );
+    Ok(())
+}
+
+pub fn handle_harden(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String> {
+    let apply = args.iter().any(|a| a == "--apply") && !cfg.dry_run;
+    for a in args {
+        if a != "--apply" && a != "check" {
+            return Err(format!("unknown harden option '{a}' (expected: [--apply])"));
+        }
+    }
+
+    let items = collect_harden_items(apply);
 
     let needed_count = items.iter().filter(|x| x.needed).count() as u64;
     let applied_count = items.iter().filter(|x| x.applied && x.ok).count() as u64;
