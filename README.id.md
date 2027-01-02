@@ -118,6 +118,19 @@ Menilai kebersihan sistem dengan skor 0–100 (Grade A–F) tanpa mengubah siste
 | **Nonaktifkan Otomatis saat Lonjakan AVC** | `Nonaktif` | Jika `Aktif`, saat penolakan SELinux baru melampaui ambang, FlyKSU otomatis menonaktifkan modul baru/berubah (kecuali Modul Terlindungi). Untuk pemakaian harian biarkan `Nonaktif` agar lonjakan hanya dicatat di **Log Guard** tanpa mematikan modul secara tiba-tiba. |
 | **Modul Terlindungi** | `flyksu` | Daftar pengecualian (whitelist) ID folder modul dipisah koma (contoh: `flyksu,rezygisk`) yang **tidak akan pernah dimatikan** oleh Rescue. Jika ragu, biarkan `flyksu` saja agar Rescue bebas mengamankan modul bermasalah apa pun. |
 
+### Cara Menggunakan Backup & Pemulihan (WebUI)
+
+Buka tab **Pengaturan -> Backup & Pemulihan**:
+
+1. **Backup cepat di HP yang sama (privat)**:
+   - Tekan **Backup Lokal** untuk menyimpan seluruh pengaturan secara privat di `/data/adb/flyksu/backup.conf` (`0600`, tidak terlihat aplikasi non-root).
+   - Tekan **Pulihkan Lokal** kapan saja untuk mengembalikan snapshot tersebut.
+2. **Pindah HP atau sebelum ganti ROM (tanpa terminal, tanpa file di `/sdcard`)**:
+   - **Sebelum wipe / di HP lama**: tekan **Salin Backup**. Teks konfigurasi otomatis tersalin ke clipboard (dan tampil di kotak teks). Simpan di Catatan, Pesan Tersimpan Telegram, atau password manager.
+   - **Di HP baru / setelah pasang ulang**: buka **Pengaturan -> Backup & Pemulihan**, tempel teks backup ke kotak teks, lalu tekan **Pulihkan dari Teks**. Semua isi divalidasi penuh secara atomik sebelum diterapkan.
+3. **Pulihkan dari berkas `.conf` / `.txt`**:
+   - Tekan **Import File**, pilih berkas `.conf` / `.txt` lewat Android File Picker; FlyKSU langsung memvalidasi dan memulihkannya lewat Base64 di memori (nol file sementara).
+
 ---
 
 ## Cara Kerja Proteksi Bootloop & AVC

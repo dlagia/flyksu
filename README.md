@@ -118,6 +118,19 @@ Evaluates device hygiene with a 0–100 score (Grade A–F) without altering the
 | **Auto-Disable on AVC Spike** | `Off` | When `On`, if new SELinux denials exceed the threshold, FlyKSU automatically disables newly added/changed modules (excluding Protected Modules). Keep `Off` for daily use so spikes are only logged to **Guard Log** without turning off modules unexpectedly. |
 | **Protected Modules** | `flyksu` | Comma-separated whitelist of module folder IDs (e.g. `flyksu,rezygisk`) that Bootloop/AVC Rescue will **never** disable. Leave as `flyksu` if unsure so Rescue can recover from any faulty module. |
 
+### How to Use Backup & Restore (WebUI)
+
+Open **Settings -> Backup & Restore**:
+
+1. **Quick local backup (same device)**:
+   - Tap **Backup Local** to save all settings privately to `/data/adb/flyksu/backup.conf` (`0600`, invisible to non-root apps).
+   - Tap **Restore Local** anytime to revert to that snapshot.
+2. **Moving to a new phone or clean-flashing a ROM (no terminal, no `/sdcard` files)**:
+   - **Before wiping / on old phone**: tap **Copy Backup**. The backup text is copied to your clipboard (and shown in the text box). Save it in Notes, Saved Messages, or a password manager.
+   - **On new phone / after reinstall**: open **Settings -> Backup & Restore**, paste the saved text into the text box, and tap **Restore from Text**. All entries are validated atomically before applying.
+3. **Restoring from a `.conf` / `.txt` file**:
+   - Tap **Import File**, pick your saved `.conf` / `.txt` file using Android's file picker, and FlyKSU validates and restores it directly in memory via Base64 (zero temporary files created).
+
 ---
 
 ## Bootloop & AVC Guard Flow
