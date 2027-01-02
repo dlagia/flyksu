@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.0.4
+- Made **Inspect** `/proc/<pid>/maps` diagnostics source-aware (`app_maps_zygisk_mod`, `app_maps_lsposed`, `app_maps_frida`, `app_maps_leaked`) so non-LSPosed Zygisk modules (such as `oh_my_keymint` or Play Integrity modules) get accurate Zygisk guidance instead of blaming LSPosed.
+- Styled `.cat-pill` as a distinct badge with spacing before `<code>` so category labels never visually merge with `/data/adb/...` paths (e.g. `kernel/data/adb/...`).
+
 ## v2.0.3
 - Fixed text overlapping on narrow mobile screens across **Inspect**, **Overlay**, and **Props** cards (`overflow-wrap: anywhere` on `.card-title`, `.mod-info`, `.mod-title-line strong`, `.score-top`, and bounded `<select>`/`<input>` widths).
 - Redesigned **Inspect -> Scan All Apps** **Detail** button into an **inline expandable accordion** (`Detail` / `Close` in EN/ID/ZH) directly inside each app card with zero scroll jump to top, preserving expanded state across language switches.

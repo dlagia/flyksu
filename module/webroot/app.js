@@ -280,7 +280,13 @@
       audit_title_app_maps_clean: "App memory maps free of root/hook traces",
       audit_hint_app_maps_clean: "Keep module scopes restricted away from sensitive apps.",
       audit_title_app_maps_leaked: "{n} suspicious memory map entry(ies) visible",
-      audit_hint_app_maps_leaked: "Exclude this app from Zygisk/LSPosed scope and check denylist/SUSFS.",
+      audit_hint_app_maps_leaked: "Inspect the listed path(s), remove unintended module/hook injection, and check denylist/SUSFS.",
+      audit_title_app_maps_lsposed: "{n} LSPosed/Xposed map entry(ies) visible",
+      audit_hint_app_maps_lsposed: "Uncheck this app in LSPosed module scope unless you intentionally hook it.",
+      audit_title_app_maps_zygisk_mod: "{n} Zygisk module library(ies) loaded in process",
+      audit_hint_app_maps_zygisk_mod: "Loaded by a Zygisk module (not LSPosed). Normal if intentional (e.g. Play Integrity/KeyMint); otherwise add app to denylist/umount or disable that module.",
+      audit_title_app_maps_frida: "{n} Frida/instrumentation map entry(ies) visible",
+      audit_hint_app_maps_frida: "Stop active Frida server/gadget sessions attached to this app.",
       audit_title_app_env_clean: "App environment variables clean",
       audit_hint_app_env_clean: "Environment isolation is clean.",
       audit_title_app_env_leaked: "{n} root/injection env marker(s) in app",
@@ -582,7 +588,13 @@
       audit_title_app_maps_clean: "Memory maps aplikasi bebas jejak root/hook",
       audit_hint_app_maps_clean: "Pertahankan scope modul tetap dibatasi dari aplikasi sensitif.",
       audit_title_app_maps_leaked: "{n} entri memory maps mencurigakan terlihat",
-      audit_hint_app_maps_leaked: "Keluarkan aplikasi ini dari scope Zygisk/LSPosed dan cek denylist/SUSFS.",
+      audit_hint_app_maps_leaked: "Periksa jalur berkas yang tampil, hentikan injeksi modul yang tidak diinginkan, dan cek denylist/SUSFS.",
+      audit_title_app_maps_lsposed: "{n} entri memory maps LSPosed/Xposed terlihat",
+      audit_hint_app_maps_lsposed: "Hapus centang aplikasi ini di scope modul LSPosed jika memang tidak sengaja di-hook.",
+      audit_title_app_maps_zygisk_mod: "{n} library modul Zygisk termuat di proses",
+      audit_hint_app_maps_zygisk_mod: "Dimuat oleh modul Zygisk (bukan LSPosed). Wajar jika disengaja (misal Play Integrity/KeyMint); jika tidak, masukkan app ke denylist/umount atau nonaktifkan modul terkait.",
+      audit_title_app_maps_frida: "{n} entri memory maps Frida/instrumentasi terlihat",
+      audit_hint_app_maps_frida: "Hentikan sesi Frida server/gadget yang sedang menempel pada aplikasi ini.",
       audit_title_app_env_clean: "Variabel environment aplikasi bersih",
       audit_hint_app_env_clean: "Isolasi environment sudah bersih.",
       audit_title_app_env_leaked: "{n} penanda env root/injeksi di aplikasi",
@@ -884,7 +896,13 @@
       audit_title_app_maps_clean: "应用内存映射无 root/Hook 痕迹",
       audit_hint_app_maps_clean: "请继续限制模块作用域，避免注入敏感应用。",
       audit_title_app_maps_leaked: "应用内存映射可见 {n} 项可疑记录",
-      audit_hint_app_maps_leaked: "请将该应用移出 Zygisk/LSPosed 作用域并检查排除列表/SUSFS。",
+      audit_hint_app_maps_leaked: "请检查列出的路径，移除非预期的模块/注入，并检查排除列表与 SUSFS。",
+      audit_title_app_maps_lsposed: "应用内存映射可见 {n} 项 LSPosed/Xposed 记录",
+      audit_hint_app_maps_lsposed: "如非刻意 Hook 该应用，请在 LSPosed 模块作用域中取消勾选。",
+      audit_title_app_maps_zygisk_mod: "进程中已加载 {n} 个 Zygisk 模块库",
+      audit_hint_app_maps_zygisk_mod: "由 Zygisk 模块加载（并非 LSPosed）。若属有意配置（如 Play Integrity/KeyMint）则属正常；否则请将该应用加入排除列表/卸载或禁用对应模块。",
+      audit_title_app_maps_frida: "应用内存映射可见 {n} 项 Frida 调试/注入记录",
+      audit_hint_app_maps_frida: "请停止附加在该应用上的 Frida server/gadget 会话。",
       audit_title_app_env_clean: "应用环境变量干净",
       audit_hint_app_env_clean: "环境变量隔离状态良好。",
       audit_title_app_env_leaked: "应用存在 {n} 项 root/注入环境变量标记",
@@ -1054,7 +1072,7 @@
             <div class="card-title">${esc(title)}</div>
             <span class="badge ${esc(f.severity)}">${esc(sevLabel)}</span>
           </div>
-          <div class="detail-box"><span class="cat-pill">${esc(cat)}</span><code>${esc(f.detail)}</code></div>
+          <div class="detail-box"><span class="cat-pill">${esc(cat)}</span> <code>${esc(f.detail)}</code></div>
           ${f.severity !== "PASS" ? `<div class="hint-box"><strong>${esc(t("hint_label"))}:</strong> ${esc(hint)}</div>` : ""}
         </div>
       `;
@@ -1145,7 +1163,7 @@
             <div class="card-title">${esc(title)}</div>
             <span class="badge ${esc(f.severity)}">${esc(sevLabel)}</span>
           </div>
-          <div class="kv-line"><span class="cat-pill">${esc(cat)}</span><code>${esc(f.detail)}</code></div>
+          <div class="kv-line"><span class="cat-pill">${esc(cat)}</span> <code>${esc(f.detail)}</code></div>
           ${f.severity !== "PASS" ? `<div class="hint-box"><strong>${esc(t("hint_label"))}:</strong> ${esc(hint)}</div>` : ""}
         </div>
       `;

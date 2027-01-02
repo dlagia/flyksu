@@ -121,6 +121,54 @@ pub fn scan_app_maps_line(line: &str) -> Option<String> {
     None
 }
 
+/// Classify detected `/proc/<pid>/maps` entries by their actual source so hints stay accurate.
+pub fn classify_maps_hits(hits: &[String]) -> (&'static str, String, &'static str) {
+    let n = hits.len();
+    let has_frida = hits.iter().any(|h| h.to_ascii_lowercase().contains("frida"));
+    if has_frida {
+        return (
+            "app_maps_frida",
+            format!("{n} Frida/instrumentation map entry(ies) visible"),
+            "Stop active Frida server/gadget sessions attached to this app.",
+        );
+    }
+    let is_lsposed = |h: &str| {
+        let l = h.to_ascii_lowercase();
+        l.contains("lsposed")
+            || l.contains("edxposed")
+            || l.contains("liblspd")
+            || l.contains("xposed")
+    };
+    if hits.iter().all(|h| is_lsposed(h)) {
+        return (
+            "app_maps_lsposed",
+            format!("{n} LSPosed/Xposed map entry(ies) visible"),
+            "Uncheck this app in LSPosed module scope unless you intentionally hook it.",
+        );
+    }
+    let is_zygisk_mod = |h: &str| {
+        let l = h.to_ascii_lowercase();
+        !is_lsposed(h)
+            && !l.contains("magisk")
+            && !l.contains("shamiko")
+            && !l.contains("libriru")
+            && !l.contains("memfd:")
+            && (l.contains("/zygisk/") || l.contains("zygisk"))
+    };
+    if hits.iter().all(|h| is_zygisk_mod(h)) {
+        return (
+            "app_maps_zygisk_mod",
+            format!("{n} Zygisk module library(ies) loaded in process"),
+            "Loaded by a Zygisk module (not LSPosed). Normal if intentional (e.g. Play Integrity/KeyMint); otherwise add app to denylist/umount or disable that module.",
+        );
+    }
+    (
+        "app_maps_leaked",
+        format!("{n} suspicious memory map entry(ies) visible"),
+        "Inspect the listed path(s), remove unintended module/hook injection, and check denylist/SUSFS.",
+    )
+}
+
 /// Inspect NUL-separated `/proc/<pid>/environ` bytes for root/injection leak keys only (never dumps values/secrets).
 pub fn scan_app_environ_bytes(raw: &[u8]) -> Vec<String> {
     let mut leaks = Vec::new();
@@ -293,13 +341,14 @@ pub fn inspect_process(pid: u32, package: &str) -> Result<(u32, AuditReport), St
                 });
             } else {
                 let hits: Vec<String> = hits_set.into_iter().collect();
+                let (id, title, hint) = classify_maps_hits(&hits);
                 findings.push(Finding {
-                    id: "app_maps_leaked".into(),
+                    id: id.into(),
                     category: "kernel".into(),
                     severity: Severity::High,
-                    title: format!("{} suspicious memory map entry(ies) visible", hits.len()),
+                    title,
                     detail: hits.iter().take(5).cloned().collect::<Vec<_>>().join(", "),
-                    hint: "Exclude this app from Zygisk/LSPosed scope and check denylist/SUSFS.".into(),
+                    hint: hint.into(),
                 });
             }
         }
@@ -649,6 +698,19 @@ mod tests {
         assert!(scan_app_maps_line(art).is_none());
         assert!(scan_app_maps_line(bad_memfd).is_some());
         assert!(scan_app_maps_line(lsposed).is_some());
+
+        let (id_lsp, _, _) = classify_maps_hits(&[
+            "/data/adb/modules/zygisk_lsposed/zygisk/arm64-v8a.so".into(),
+        ]);
+        assert_eq!(id_lsp, "app_maps_lsposed");
+
+        let (id_zyg, _, _) = classify_maps_hits(&[
+            "/data/adb/modules/oh_my_keymint/zygisk/arm64-v8a.so".into(),
+        ]);
+        assert_eq!(id_zyg, "app_maps_zygisk_mod");
+
+        let (id_fri, _, _) = classify_maps_hits(&["/data/local/tmp/frida-agent.so".into()]);
+        assert_eq!(id_fri, "app_maps_frida");
     }
 
     #[test]
