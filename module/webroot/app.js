@@ -916,6 +916,7 @@
   let lastAuditJson = "";
   let lastInspectData = null;
   let lastInspectBatch = null;
+  let lastIntegrityData = null;
   let currentLang = detectInitialLang();
   let currentLogSource = "guard";
   let isRefreshing = false;
@@ -1345,11 +1346,11 @@
         </div>
       </div>
     `;
+    if (lastIntegrityData) renderIntegrityData(lastIntegrityData);
   }
 
-  async function runGuardVerify(update = false) {
-    const cmd = update ? "guard verify --update" : "guard verify";
-    const data = await runFlyJson(cmd);
+  function renderIntegrityData(data) {
+    if (!data) return;
     document.getElementById("integrityMeta").textContent =
       `${t("tracked_files_label")}: ${data.tracked_files ?? 0}`;
     const box = document.getElementById("integrityList");
@@ -1362,6 +1363,13 @@
       (data.removed || []).forEach((f) => rows.push(`<div class="kv-line"><span class="badge CRITICAL">${esc(t("integrity_removed"))}</span> <code>${esc(f)}</code></div>`));
       box.innerHTML = `<div class="detail-box"><div>${esc(t("integrity_changed"))}</div>${rows.join("")}</div>`;
     }
+  }
+
+  async function runGuardVerify(update = false) {
+    const cmd = update ? "guard verify --update" : "guard verify";
+    const data = await runFlyJson(cmd);
+    lastIntegrityData = data;
+    renderIntegrityData(data);
     toast(update ? t("toast_baseline_updated") : t("toast_verify_done"));
   }
 

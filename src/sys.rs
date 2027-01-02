@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
 use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -162,7 +162,12 @@ pub fn atomic_write(path: &Path, data: &[u8]) -> Result<(), String> {
     let tmp = PathBuf::from(tmp_os);
 
     {
-        let mut f = fs::File::create(&tmp)
+        let mut f = fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&tmp)
             .map_err(|e| format!("failed to create {}: {e}", tmp.display()))?;
         let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600));
         f.write_all(data)
@@ -190,6 +195,7 @@ pub fn append_bounded_log(path: &Path, line: &str, max_bytes: u64) -> Result<(),
     let mut f = fs::OpenOptions::new()
         .create(true)
         .append(true)
+        .mode(0o600)
         .open(path)
         .map_err(|e| format!("failed to open log {}: {e}", path.display()))?;
     let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));

@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.0.1
+- Hardened `config export --out <custom_path>`, `atomic_write`, and `append_bounded_log` to create files with `0600` atomically via `OpenOptionsExt::mode(0o600)` (eliminates umask TOCTOU window and prevents world-readable custom backup files).
+- Re-translated displayed Guard **Module Integrity Watcher** results automatically when switching WebUI language (`EN / ID / 中文`).
+- Upgraded GitHub Actions CI to native Node 24 actions (`checkout@v7`, `upload-artifact@v7`, `action-gh-release@v3`) and expanded beginner reference documentation across EN / ID / 中文 READMEs.
+
 ## v2.0.0
 - Added **1-Tap Quick Fix (`flyksu fix [--apply|check]`)** + **Quick Fix** button in WebUI **Audit** tab: runs safe `HIGH`-only `props sync`, kernel hardening (`dmesg_restrict=1`, `kptr_restrict=2`, `/data/adb 0700`), and turns off stray active `tracefs` (`tracing_on=0`) in one step with before/after score reporting.
 - Added passive **Duplicate Play Integrity / PIF Module Conflict Check** (`pif_single` / `pif_conflict`) to `flyksu audit` to catch conflicting simultaneous PIF modules without touching keybox or secrets.

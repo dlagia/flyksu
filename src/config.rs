@@ -1,5 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::io::Write;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 
 use crate::guard::GuardConfig;
@@ -307,8 +309,17 @@ pub fn export_config_bundle(state_dir: &Path, out_path: &Path, dry_run: bool) ->
                         .map_err(|e| format!("failed to create dir {}: {e}", parent.display()))?;
                 }
             }
-            fs::write(out_path, buf.as_bytes())
+            let mut f = fs::OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .mode(0o600)
+                .open(out_path)
+                .map_err(|e| format!("failed to create backup {}: {e}", out_path.display()))?;
+            let _ = fs::set_permissions(out_path, fs::Permissions::from_mode(0o600));
+            f.write_all(buf.as_bytes())
                 .map_err(|e| format!("failed to write backup {}: {e}", out_path.display()))?;
+            let _ = f.sync_all();
         }
     }
     Ok(entries)
