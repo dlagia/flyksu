@@ -12,6 +12,7 @@ use crate::sys::{
 const SELF_MODULE_ID: &str = "flyksu";
 const BACKUP_HEADER: &str = "# flyksu-backup-v1";
 const BACKUP_SECTIONS: &[&str] = &["flyksu.conf", "guard.conf", "props.conf", "profiles.conf"];
+const MAX_BACKUP_BYTES: u64 = 64 * 1024;
 
 #[derive(Clone, Debug)]
 pub struct RuntimePrefs {
@@ -255,15 +256,26 @@ pub fn export_config_bundle(state_dir: &Path, out_path: &Path, dry_run: bool) ->
 
 pub fn import_config_bundle(state_dir: &Path, in_path: &Path, dry_run: bool) -> Result<usize, String> {
     validate_backup_path(in_path)?;
+    let meta = fs::metadata(in_path)
+        .map_err(|e| format!("failed to stat backup {}: {e}", in_path.display()))?;
+    if meta.len() > MAX_BACKUP_BYTES {
+        return Err(format!(
+            "backup file too large ({} bytes, max {MAX_BACKUP_BYTES})",
+            meta.len()
+        ));
+    }
     let raw = fs::read_to_string(in_path)
         .map_err(|e| format!("failed to read backup {}: {e}", in_path.display()))?;
+
     let mut section: Option<&str> = None;
+    let mut staged_settings: Vec<(String, String)> = Vec::new();
     let mut props_map = BTreeMap::new();
     let mut profiles_map = BTreeMap::new();
     let mut has_props_sec = false;
     let mut has_profiles_sec = false;
     let mut restored = 0usize;
 
+    // Pass 1: validate every single line before writing anything (all-or-nothing).
     for line in raw.lines() {
         let trimmed = line.trim();
         if trimmed.is_empty() || trimmed.starts_with('#') {
@@ -288,7 +300,9 @@ pub fn import_config_bundle(state_dir: &Path, in_path: &Path, dry_run: bool) -> 
         let v = raw_v.trim();
         match section {
             Some("flyksu.conf") | Some("guard.conf") => {
-                set_config_value(state_dir, k, v, dry_run)?;
+                // Validate without mutating disk yet.
+                set_config_value(state_dir, k, v, true)?;
+                staged_settings.push((k.to_string(), v.to_string()));
                 restored += 1;
             }
             Some("props.conf") => {
@@ -320,7 +334,11 @@ pub fn import_config_bundle(state_dir: &Path, in_path: &Path, dry_run: bool) -> 
         }
     }
 
+    // Pass 2: commit all validated entries atomically.
     if !dry_run {
+        for (k, v) in &staged_settings {
+            set_config_value(state_dir, k, v, false)?;
+        }
         if has_props_sec {
             write_kv_file(&state_dir.join("props.conf"), &props_map)?;
         }
@@ -548,11 +566,12 @@ mod tests {
         assert!(gcfg.protected_modules.contains("flyksu"));
         assert!(gcfg.protected_modules.contains("rezygisk"));
 
-        // Reject traversal paths and unknown sections
+        // Reject traversal paths, unknown sections, and ensure failed import leaves dst untouched
         assert!(export_config_bundle(&src, Path::new("../evil.conf"), false).is_err());
         let bad = src.join("bad.conf");
-        fs::write(&bad, "[evil.conf]\nx=1\n").unwrap();
+        fs::write(&bad, "[guard.conf]\nmax_boot_failures=9\n[evil.conf]\nx=1\n").unwrap();
         assert!(import_config_bundle(&dst, &bad, false).is_err());
+        assert_eq!(GuardConfig::load(&dst).max_boot_failures, 4);
 
         let _ = fs::remove_dir_all(&src);
         let _ = fs::remove_dir_all(&dst);

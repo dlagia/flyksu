@@ -99,7 +99,7 @@
       toast_preview_ok: "Dry-run updated",
       toast_hardened: "Hardening applied",
       toast_harden_ok: "Already hardened",
-      toast_backup_ok: "Backup saved to /sdcard/Download/flyksu-backup.conf",
+      toast_backup_ok: "Backup saved to /data/adb/flyksu/backup.conf (0600)",
       toast_restore_ok: "Config restored",
       // Severity & state badges
       sev_PASS: "PASS",
@@ -310,7 +310,7 @@
       toast_preview_ok: "Simulasi diperbarui",
       toast_hardened: "Hardening diterapkan",
       toast_harden_ok: "Sudah ter-hardening",
-      toast_backup_ok: "Backup disimpan di /sdcard/Download/flyksu-backup.conf",
+      toast_backup_ok: "Backup disimpan privat di /data/adb/flyksu/backup.conf (0600)",
       toast_restore_ok: "Konfigurasi dipulihkan",
       // Severity & state badges
       sev_PASS: "AMAN",
@@ -521,7 +521,7 @@
       toast_preview_ok: "预览已更新",
       toast_hardened: "已应用内核加固",
       toast_harden_ok: "已处于加固状态",
-      toast_backup_ok: "已备份至 /sdcard/Download/flyksu-backup.conf",
+      toast_backup_ok: "已私密备份至 /data/adb/flyksu/backup.conf (0600)",
       toast_restore_ok: "配置已恢复",
       // Severity & state badges
       sev_PASS: "通过",
@@ -1032,17 +1032,16 @@
     try { await runFlyJson("overlay profile apply full"); toast(t("toast_full_applied")); await loadOverlay(); }
     catch (e) { toast(e.message); }
   });
-  const BACKUP_FILE = "/sdcard/Download/flyksu-backup.conf";
   document.getElementById("saveCfgBtn").addEventListener("click", () => saveSettings().catch((e) => toast(e.message)));
   document.getElementById("backupCfgBtn").addEventListener("click", async () => {
     try {
-      await runFlyJson(`config export --out ${shellQuote(BACKUP_FILE)}`);
+      await runFlyJson("config export");
       toast(t("toast_backup_ok"));
     } catch (e) { toast(e.message); }
   });
   document.getElementById("restoreCfgBtn").addEventListener("click", async () => {
     try {
-      const res = await runFlyJson(`config import --in ${shellQuote(BACKUP_FILE)}`);
+      const res = await runFlyJson("config import");
       toast(`${t("toast_restore_ok")} (${res.entries ?? 0})`);
       await loadSettings();
     } catch (e) { toast(e.message); }

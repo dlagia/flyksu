@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.5.1
+- Hardened WebUI **Backup Config** / **Restore Config** to store backups exclusively inside root-only `/data/adb/flyksu/backup.conf` (`0600`) instead of shared `/sdcard/Download`, preventing storage-based filename/module-list exposure to non-root apps.
+- Made `config import` strictly atomic (two-pass validate-before-write) with a 64 KB size cap so malformed backups never partially modify existing settings.
+
 ## v1.5.0
 - Added passive duplicate Zygisk implementation conflict check in `audit` (`zygisk_single` / `zygisk_conflict`) to warn when >1 Zygisk implementation (`rezygisk`, `zygisksu`, `zygisk_next`, `neozygisk`) is active simultaneously.
 - Added validated config backup & restore (`flyksu config export [--out <path>]` and `flyksu config import [--in <path>]`) plus 1-tap **Backup Config** / **Restore Config** buttons in WebUI Settings (`/sdcard/Download/flyksu-backup.conf`) with full EN/ID/ZH translations.

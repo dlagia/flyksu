@@ -22,7 +22,7 @@ An all-in-one KernelSU module written 100% in **Pure Rust (`std`, zero external 
 ## Installation, Upgrade & Uninstall
 
 ### Fresh Install
-1. Download `flyksu-v1.5.0-arm64.zip` from [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest).
+1. Download `flyksu-v1.5.1-arm64.zip` from [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest).
 2. Flash the zip in KernelSU Manager.
 3. Reboot once.
 
@@ -87,7 +87,7 @@ Evaluates device hygiene with a 0–100 score (Grade A–F) without altering the
 
 ### 7. Config & Logs (`flyksu config` / `flyksu logs`)
 - Strict allowlist + type/range validation for `flyksu.conf` and `guard.conf` with atomic `0600` writes.
-- Validated backup & restore (`config export` / `config import`, plus 1-tap **Backup Config** / **Restore Config** in WebUI Settings using `/sdcard/Download/flyksu-backup.conf`).
+- Validated backup & restore (`config export` / `config import`, plus 1-tap **Backup Config** / **Restore Config** in WebUI Settings stored privately at `/data/adb/flyksu/backup.conf` `0600` so nothing is exposed in `/sdcard`).
 - Bounded tail log reader for `guard.log` and `watch.jsonl` (max 200 lines per query).
 
 ---
@@ -164,8 +164,8 @@ flyksu overlay profile save <name>
 flyksu overlay profile apply <stealth|full|name>
 flyksu config get
 flyksu config set <key> <value>
-flyksu config export [--out /sdcard/Download/flyksu-backup.conf]
-flyksu config import [--in /sdcard/Download/flyksu-backup.conf]
+flyksu config export [--out /data/adb/flyksu/backup.conf]
+flyksu config import [--in /data/adb/flyksu/backup.conf]
 flyksu logs --source guard|watch --tail 50
 ```
 
@@ -244,7 +244,7 @@ chmod +x build.sh
 ./build.sh
 ```
 
-Outputs `dist/flyksu-v1.5.0-arm64.zip` and `dist/flyksu-v1.5.0-arm64.zip.sha256`.
+Outputs `dist/flyksu-v1.5.1-arm64.zip` and `dist/flyksu-v1.5.1-arm64.zip.sha256`.
 
 ## License
 
