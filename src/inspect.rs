@@ -101,7 +101,7 @@ pub fn scan_app_maps_line(line: &str) -> Option<String> {
         "magisk",
         "/data/adb",
         "shamiko",
-        "riru",
+        "libriru",
         "xposed",
     ];
     for pat in PATTERNS {
@@ -259,12 +259,12 @@ pub fn inspect_process(pid: u32, package: &str) -> Result<(u32, AuditReport), St
         }
         Err(e) => {
             findings.push(Finding {
-                id: "app_mounts_clean".into(),
+                id: "app_mounts_unreadable".into(),
                 category: "mounts".into(),
                 severity: Severity::Low,
                 title: "Unable to read app mountinfo".into(),
                 detail: e.to_string(),
-                hint: "Run as root via KernelSU.".into(),
+                hint: "Run as root via KernelSU or ensure the target app is still running.".into(),
             });
         }
     }

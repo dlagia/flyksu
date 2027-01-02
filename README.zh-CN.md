@@ -22,7 +22,7 @@
 ## 安装、升级与卸载
 
 ### 首次安装
-1. 从 [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest) 下载 `flyksu-v1.7.0-arm64.zip`。
+1. 从 [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest) 下载 `flyksu-v1.7.1-arm64.zip`。
 2. 在 KernelSU Manager 中刷入压缩包。
 3. 重启一次。
 
@@ -270,7 +270,7 @@ chmod +x build.sh
 ./build.sh
 ```
 
-编译产物位于 `dist/flyksu-v1.7.0-arm64.zip` 与 `dist/flyksu-v1.7.0-arm64.zip.sha256`。
+编译产物位于 `dist/flyksu-v1.7.1-arm64.zip` 与 `dist/flyksu-v1.7.1-arm64.zip.sha256`。
 
 ## 开源协议
 

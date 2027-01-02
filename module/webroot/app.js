@@ -246,6 +246,8 @@
       audit_hint_app_mounts_clean: "KSU umount / SUSFS mount hiding is effective for this process.",
       audit_title_app_mounts_leaked: "{n} root/module mount(s) visible to app",
       audit_hint_app_mounts_leaked: "Enable KSU Unmount by default for this app and verify SUSFS mount-hide.",
+      audit_title_app_mounts_unreadable: "Unable to read app mountinfo",
+      audit_hint_app_mounts_unreadable: "Run as root via KernelSU or ensure the target app is still running.",
       audit_title_app_maps_clean: "App memory maps free of root/hook traces",
       audit_hint_app_maps_clean: "Keep module scopes restricted away from sensitive apps.",
       audit_title_app_maps_leaked: "{n} suspicious memory map entry(ies) visible",
@@ -517,6 +519,8 @@
       audit_hint_app_mounts_clean: "KSU umount / SUSFS mount-hide bekerja efektif pada proses ini.",
       audit_title_app_mounts_leaked: "{n} mount root/modul terlihat oleh aplikasi",
       audit_hint_app_mounts_leaked: "Aktifkan Unmount default KSU untuk app ini dan cek SUSFS mount-hide.",
+      audit_title_app_mounts_unreadable: "Gagal membaca mountinfo aplikasi",
+      audit_hint_app_mounts_unreadable: "Pastikan dijalankan sebagai root lewat KernelSU dan aplikasi target masih berjalan.",
       audit_title_app_maps_clean: "Memory maps aplikasi bebas jejak root/hook",
       audit_hint_app_maps_clean: "Pertahankan scope modul tetap dibatasi dari aplikasi sensitif.",
       audit_title_app_maps_leaked: "{n} entri memory maps mencurigakan terlihat",
@@ -788,6 +792,8 @@
       audit_hint_app_mounts_clean: "KSU 卸载 / SUSFS 挂载隐藏已对该进程生效。",
       audit_title_app_mounts_leaked: "应用可见 {n} 项 root/模块挂载",
       audit_hint_app_mounts_leaked: "请为该应用开启 KSU 默认卸载并检查 SUSFS 隐藏挂载。",
+      audit_title_app_mounts_unreadable: "无法读取应用 mountinfo",
+      audit_hint_app_mounts_unreadable: "请确认以 KernelSU root 运行且目标应用仍在运行中。",
       audit_title_app_maps_clean: "应用内存映射无 root/Hook 痕迹",
       audit_hint_app_maps_clean: "请继续限制模块作用域，避免注入敏感应用。",
       audit_title_app_maps_leaked: "应用内存映射可见 {n} 项可疑记录",
@@ -824,6 +830,7 @@
 
   let cbSeq = 0;
   let lastAuditJson = "";
+  let lastInspectData = null;
   let currentLang = detectInitialLang();
   let currentLogSource = "guard";
   let isRefreshing = false;
@@ -988,6 +995,19 @@
       `<option value="${esc(a.pid)}">${esc(a.package)} (PID ${esc(a.pid)})</option>`
     ).join("");
     if (prev && apps.some((a) => String(a.pid) === prev)) sel.value = prev;
+    if (lastInspectData) renderInspectData(lastInspectData);
+  }
+
+  function renderInspectData(data) {
+    if (!data) return;
+    document.getElementById("inspectScoreCard").classList.remove("hidden");
+    document.getElementById("inspectPkgLabel").textContent =
+      `${data.package} (PID ${data.pid}, UID ${data.uid})`;
+    document.getElementById("inspectScore").textContent = `${data.score}/100`;
+    const g = document.getElementById("inspectGrade");
+    g.textContent = data.grade;
+    g.className = `grade-badge grade-${/^[A-F]$/.test(data.grade) ? data.grade : "C"}`;
+    document.getElementById("inspectList").innerHTML = renderFindingsHtml(data.findings || []);
   }
 
   async function runInspectTarget() {
@@ -1003,14 +1023,8 @@
       return;
     }
     const data = await runFlyJson(`inspect ${shellQuote(target)}`);
-    document.getElementById("inspectScoreCard").classList.remove("hidden");
-    document.getElementById("inspectPkgLabel").textContent =
-      `${data.package} (PID ${data.pid}, UID ${data.uid})`;
-    document.getElementById("inspectScore").textContent = `${data.score}/100`;
-    const g = document.getElementById("inspectGrade");
-    g.textContent = data.grade;
-    g.className = `grade-badge grade-${/^[A-F]$/.test(data.grade) ? data.grade : "C"}`;
-    document.getElementById("inspectList").innerHTML = renderFindingsHtml(data.findings || []);
+    lastInspectData = data;
+    renderInspectData(data);
   }
 
   async function loadCustomProps() {

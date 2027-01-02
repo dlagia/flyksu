@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.7.1
+- Fixed `inspect` unreadable `mountinfo` error using a distinct `app_mounts_unreadable` finding ID (prevents mislabeling failed reads as clean in WebUI) and narrowed `riru` maps matching to `libriru` to avoid substring false positives.
+- Capped `guard verify` FNV-1a file hashing at 16 MiB (falling back to size+mtime for huge binaries) so integrity scans stay instant.
+- Re-translated already-displayed Inspect cards automatically when switching WebUI language (`EN / ID / 中文`).
+
 ## v1.7.0
 - Added **Per-App Stealth Inspector** (`flyksu inspect --list | <pkg|pid>` + new WebUI **Inspect** tab): reads a running app's own `/proc/<pid>/mountinfo`, bounded `/proc/<pid>/maps` (ignoring stock ART JIT memfd), `/proc/<pid>/environ` (leak keys only, never dumping secrets), `TracerPid`, and SELinux context with 0–100 score.
 - Added **Custom Props Editor** (`flyksu props custom list|set|del` + WebUI **Props** tab card) to manage `/data/adb/flyksu/props.conf` rules with strict key/value validation.

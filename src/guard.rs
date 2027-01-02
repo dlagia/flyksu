@@ -140,8 +140,15 @@ impl GuardState {
     }
 }
 
+const MAX_HASH_FILE_BYTES: u64 = 16 * 1024 * 1024;
+
 /// Streaming 64-bit FNV-1a file digest (`<size>:<16-hex>`) for zero-crate module integrity checks.
+/// Files larger than 16 MiB fall back to size+mtime metadata to guarantee fast execution.
 fn hash_file_fnv1a(path: &Path) -> Option<String> {
+    let meta = fs::symlink_metadata(path).ok()?;
+    if meta.len() > MAX_HASH_FILE_BYTES {
+        return Some(format!("large:{}:{}", meta.len(), meta.mtime()));
+    }
     let f = File::open(path).ok()?;
     let mut reader = BufReader::new(f);
     let mut hash: u64 = 0xcbf29ce484222325;
