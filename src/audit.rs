@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
@@ -8,7 +8,9 @@ use std::process::Command;
 
 use crate::json::{JsonArr, JsonVal};
 use crate::props::find_leaked_fingerprints;
-use crate::sys::{load_all_props, now_unix, read_trimmed, run_cmd, RuntimeConfig};
+use crate::sys::{
+    load_all_props, now_unix, parse_kv_file, read_trimmed, run_cmd, write_kv_file, RuntimeConfig,
+};
 use crate::watch::probe_tracefs;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,35 +81,6 @@ impl AuditReport {
             grade,
             findings,
         }
-    }
-
-    pub fn to_json(&self) -> JsonVal {
-        let mut arr = JsonArr::new();
-        for f in &self.findings {
-            arr.push(
-                JsonVal::obj()
-                    .str("id", &f.id)
-                    .str("category", &f.category)
-                    .str("severity", f.severity.as_str())
-                    .str("title", &f.title)
-                    .str("detail", &f.detail)
-                    .str("hint", &f.hint)
-                    .build(),
-            );
-        }
-        let issues = self
-            .findings
-            .iter()
-            .filter(|f| f.severity != Severity::Pass)
-            .count() as u64;
-        JsonVal::obj()
-            .uint("timestamp", self.timestamp)
-            .str("kernel", &self.kernel)
-            .uint("score", self.score as u64)
-            .str("grade", self.grade)
-            .uint("issues", issues)
-            .field("findings", arr.build())
-            .build()
     }
 }
 
@@ -989,16 +962,160 @@ pub fn run_audit(modules_dir: &Path) -> AuditReport {
     AuditReport::from_findings(kernel, findings)
 }
 
-pub fn handle_audit(cfg: &RuntimeConfig) -> Result<(), String> {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AuditDiff {
+    pub saved_at: u64,
+    pub baseline_score: u32,
+    pub baseline_grade: String,
+    pub score_delta: i64,
+    pub new_issues: Vec<String>,
+    pub resolved_issues: Vec<String>,
+}
+
+fn non_pass_ids(report: &AuditReport) -> BTreeSet<String> {
+    report
+        .findings
+        .iter()
+        .filter(|f| f.severity != Severity::Pass)
+        .map(|f| f.id.clone())
+        .collect()
+}
+
+pub fn save_audit_baseline(state_dir: &Path, report: &AuditReport) -> Result<(), String> {
+    let ids: Vec<String> = non_pass_ids(report).into_iter().collect();
+    let mut kv = BTreeMap::new();
+    kv.insert("saved_at".into(), report.timestamp.to_string());
+    kv.insert("score".into(), report.score.to_string());
+    kv.insert("grade".into(), report.grade.to_string());
+    kv.insert("issues".into(), ids.join(","));
+    write_kv_file(&state_dir.join("audit_baseline.state"), &kv)
+}
+
+pub fn diff_audit_baseline(state_dir: &Path, report: &AuditReport) -> Option<AuditDiff> {
+    let kv = parse_kv_file(&state_dir.join("audit_baseline.state"));
+    let base_score: u32 = kv.get("score")?.parse().ok()?;
+    let saved_at: u64 = kv.get("saved_at").and_then(|s| s.parse().ok()).unwrap_or(0);
+    let baseline_grade = kv.get("grade").cloned().unwrap_or_else(|| "?".into());
+    let base_ids: BTreeSet<String> = kv
+        .get("issues")
+        .map(|s| {
+            s.split(',')
+                .map(str::trim)
+                .filter(|x| !x.is_empty())
+                .map(ToOwned::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
+    let curr_ids = non_pass_ids(report);
+
+    let new_issues: Vec<String> = curr_ids.difference(&base_ids).cloned().collect();
+    let resolved_issues: Vec<String> = base_ids.difference(&curr_ids).cloned().collect();
+    let score_delta = report.score as i64 - base_score as i64;
+
+    Some(AuditDiff {
+        saved_at,
+        baseline_score: base_score,
+        baseline_grade,
+        score_delta,
+        new_issues,
+        resolved_issues,
+    })
+}
+
+fn baseline_to_json(diff: Option<&AuditDiff>, baseline_saved: bool) -> JsonVal {
+    match diff {
+        Some(d) => JsonVal::obj()
+            .bool("has_baseline", true)
+            .bool("baseline_saved", baseline_saved)
+            .uint("saved_at", d.saved_at)
+            .uint("score", d.baseline_score as u64)
+            .str("grade", &d.baseline_grade)
+            .int("score_delta", d.score_delta)
+            .field("new_issues", JsonArr::from_strings(&d.new_issues))
+            .field("resolved_issues", JsonArr::from_strings(&d.resolved_issues))
+            .build(),
+        None => JsonVal::obj()
+            .bool("has_baseline", false)
+            .bool("baseline_saved", baseline_saved)
+            .build(),
+    }
+}
+
+pub fn handle_audit(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String> {
+    let mut save_baseline = false;
+    for a in args {
+        match a.as_str() {
+            "--save-baseline" => save_baseline = true,
+            other => return Err(format!("unknown audit flag '{other}' (expected --save-baseline)")),
+        }
+    }
+
     let report = run_audit(&cfg.modules_dir);
+    let mut saved_now = false;
+    if save_baseline && !cfg.dry_run {
+        save_audit_baseline(&cfg.state_dir, &report)?;
+        saved_now = true;
+    }
+    let diff = diff_audit_baseline(&cfg.state_dir, &report);
+
     if cfg.json {
-        println!("{}", report.to_json().to_json_string());
+        let mut arr = JsonArr::new();
+        for f in &report.findings {
+            arr.push(
+                JsonVal::obj()
+                    .str("id", &f.id)
+                    .str("category", &f.category)
+                    .str("severity", f.severity.as_str())
+                    .str("title", &f.title)
+                    .str("detail", &f.detail)
+                    .str("hint", &f.hint)
+                    .build(),
+            );
+        }
+        let issues = report
+            .findings
+            .iter()
+            .filter(|f| f.severity != Severity::Pass)
+            .count() as u64;
+        let out = JsonVal::obj()
+            .uint("timestamp", report.timestamp)
+            .str("kernel", &report.kernel)
+            .uint("score", report.score as u64)
+            .str("grade", report.grade)
+            .uint("issues", issues)
+            .field("baseline", baseline_to_json(diff.as_ref(), saved_now))
+            .field("findings", arr.build())
+            .build();
+        println!("{}", out.to_json_string());
         return Ok(());
     }
     println!(
         "FlyKSU Audit | Score: {}/100 (Grade {}) | Kernel: {}",
         report.score, report.grade, report.kernel
     );
+    if let Some(ref d) = diff {
+        let sign = if d.score_delta >= 0 { "+" } else { "" };
+        println!(
+            "Baseline: {}/100 ({}) | Delta: {}{} | +NEW: {} | -FIXED: {}",
+            d.baseline_score,
+            d.baseline_grade,
+            sign,
+            d.score_delta,
+            if d.new_issues.is_empty() {
+                "none".into()
+            } else {
+                d.new_issues.join(", ")
+            },
+            if d.resolved_issues.is_empty() {
+                "none".into()
+            } else {
+                d.resolved_issues.join(", ")
+            }
+        );
+    }
+    if saved_now {
+        println!("Saved current audit as baseline.");
+    }
     println!("{}", "-".repeat(64));
     for f in &report.findings {
         println!("[{:8}] ({}) {}", f.severity.as_str(), f.category, f.title);
@@ -1141,5 +1258,63 @@ androidboot.vbmeta.device_state = \"locked\"\n";
             leaks2,
             vec!["su=exposed", "cmdline=exposed", "bootconfig=exposed", "dmesg=exposed"]
         );
+    }
+
+    #[test]
+    fn tracks_audit_baseline_regressions_and_fixes() {
+        let tmp = std::env::temp_dir().join(format!("flyksu_audit_diff_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        let base_rep = AuditReport::from_findings(
+            "4.14".into(),
+            vec![
+                Finding {
+                    id: "props_fp_leaked".into(),
+                    category: "props".into(),
+                    severity: Severity::High,
+                    title: "leaked".into(),
+                    detail: "".into(),
+                    hint: "".into(),
+                },
+                Finding {
+                    id: "selinux_enforcing".into(),
+                    category: "selinux".into(),
+                    severity: Severity::Pass,
+                    title: "ok".into(),
+                    detail: "".into(),
+                    hint: "".into(),
+                },
+            ],
+        );
+        save_audit_baseline(&tmp, &base_rep).unwrap();
+
+        let next_rep = AuditReport::from_findings(
+            "4.14".into(),
+            vec![
+                Finding {
+                    id: "adb_active".into(),
+                    category: "props".into(),
+                    severity: Severity::Low,
+                    title: "adb".into(),
+                    detail: "".into(),
+                    hint: "".into(),
+                },
+                Finding {
+                    id: "selinux_enforcing".into(),
+                    category: "selinux".into(),
+                    severity: Severity::Pass,
+                    title: "ok".into(),
+                    detail: "".into(),
+                    hint: "".into(),
+                },
+            ],
+        );
+        let diff = diff_audit_baseline(&tmp, &next_rep).unwrap();
+        assert_eq!(diff.baseline_score, 82);
+        assert_eq!(diff.score_delta, 14);
+        assert_eq!(diff.new_issues, vec!["adb_active"]);
+        assert_eq!(diff.resolved_issues, vec!["props_fp_leaked"]);
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

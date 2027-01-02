@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.9.0
+- Added **Audit & Batch Inspect Regression Diff (Before vs After Baseline)**:
+  - `flyksu audit --save-baseline` and WebUI **Save Baseline** store a `0600` reference snapshot (`audit_baseline.state`); every subsequent audit automatically shows score delta, `+NEW` regressions, and `-FIXED` items.
+  - `flyksu inspect --all --save-baseline` and WebUI **Inspect -> Save Baseline** store `inspect_baseline.state`; subsequent batch scans flag newly leaked running apps (`+NEW`) and only mark previously leaked apps `-FIXED` when confirmed running and `100/100` clean (no false resolves for closed apps).
+- Added beginner-friendly step-by-step Baseline & Regression Diff guide across EN / ID / 中文 READMEs and full WebUI i18n parity.
+
 ## v1.8.0
 - Added **Batch Multi-App Stealth Scan** (`flyksu inspect --all` + 1-tap **Scan All Apps** button in WebUI **Inspect** tab): scans all running user apps in one pass, ranks leaked apps (`score < 100`) at the top with clickable **Detail** drill-down.
 - Added **Empirical Unprivileged (`uid=65534` / `nobody`) Audit Probe** inside `flyksu audit`: spawns a capability- and group-dropped `/system/bin/sh` probe when running as root to empirically verify `/system/bin/su` hidden, `/data/adb` blocked, `/proc/cmdline` & `/proc/bootconfig` blocked or spoofed clean, and `dmesg` blocked (`unpriv_probe_clean` / `unpriv_probe_leaked`).

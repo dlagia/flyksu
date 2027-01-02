@@ -22,6 +22,14 @@
       diag_score: "Diagnostics Score",
       harden_now: "Harden",
       copy_json: "Copy JSON",
+      save_baseline: "Save Baseline",
+      diff_title: "Regression Check (vs Baseline)",
+      diff_no_baseline: "No baseline saved yet. Tap Save Baseline when your device is clean to catch future leaks automatically.",
+      diff_no_change: "No regressions vs saved baseline.",
+      diff_baseline_label: "Baseline",
+      diff_delta_label: "Change",
+      diff_new_label: "+NEW",
+      diff_fixed_label: "-FIXED",
       props_title: "Property Consistency",
       custom_props_title: "Custom Rules (props.conf)",
       custom_prop_key: "Property Key",
@@ -147,6 +155,8 @@
       toast_invalid_prop_key: "Invalid property key format",
       toast_inspect_need_target: "Select or enter a running app/PID",
       toast_batch_done: "Batch scan finished",
+      toast_audit_baseline_saved: "Audit baseline saved",
+      toast_inspect_baseline_saved: "App scan baseline saved",
       toast_baseline_updated: "Module integrity baseline updated",
       toast_verify_done: "Integrity check finished",
       // Severity & state badges
@@ -306,6 +316,14 @@
       diag_score: "Skor Diagnostik",
       harden_now: "Hardening",
       copy_json: "Salin JSON",
+      save_baseline: "Simpan Baseline",
+      diff_title: "Perbandingan Baseline (Sebelum vs Sesudah)",
+      diff_no_baseline: "Belum ada baseline. Tekan Simpan Baseline saat kondisi bersih agar perubahan atau kebocoran baru langsung terdeteksi otomatis.",
+      diff_no_change: "Tidak ada penurunan dibanding baseline tersimpan.",
+      diff_baseline_label: "Baseline",
+      diff_delta_label: "Selisih",
+      diff_new_label: "+BARU",
+      diff_fixed_label: "-BERES",
       props_title: "Konsistensi Properti",
       custom_props_title: "Aturan Kustom (props.conf)",
       custom_prop_key: "Kunci Properti",
@@ -431,6 +449,8 @@
       toast_invalid_prop_key: "Format kunci properti tidak valid",
       toast_inspect_need_target: "Pilih atau isi paket/PID aplikasi",
       toast_batch_done: "Pemindaian massal selesai",
+      toast_audit_baseline_saved: "Baseline audit tersimpan",
+      toast_inspect_baseline_saved: "Baseline pindai aplikasi tersimpan",
       toast_baseline_updated: "Baseline integritas modul diperbarui",
       toast_verify_done: "Pemeriksaan integritas selesai",
       // Severity & state badges
@@ -590,6 +610,14 @@
       diag_score: "诊断评分",
       harden_now: "一键加固",
       copy_json: "复制 JSON",
+      save_baseline: "保存基线",
+      diff_title: "回归对比（相对基线）",
+      diff_no_baseline: "尚未保存基线。请在设备状态干净时点击“保存基线”，后续更新即可自动识别新增泄漏。",
+      diff_no_change: "相对已保存基线无新增异常。",
+      diff_baseline_label: "基线",
+      diff_delta_label: "变化",
+      diff_new_label: "+新增",
+      diff_fixed_label: "-已修复",
       props_title: "属性一致性",
       custom_props_title: "自定义规则 (props.conf)",
       custom_prop_key: "属性键",
@@ -715,6 +743,8 @@
       toast_invalid_prop_key: "属性键格式无效",
       toast_inspect_need_target: "请选择或输入运行中的应用/PID",
       toast_batch_done: "批量扫描完成",
+      toast_audit_baseline_saved: "检测基线已保存",
+      toast_inspect_baseline_saved: "应用批量扫描基线已保存",
       toast_baseline_updated: "模块完整性基线已更新",
       toast_verify_done: "完整性校验完成",
       // Severity & state badges
@@ -1004,8 +1034,49 @@
     }).join("");
   }
 
-  async function loadAudit() {
-    const data = await runFlyJson("audit");
+  function renderAuditDiff(baseline) {
+    const box = document.getElementById("auditDiffBox");
+    if (!box) return;
+    if (!baseline || !baseline.has_baseline) {
+      box.innerHTML = `
+        <div class="card">
+          <div class="title">${esc(t("diff_title"))}</div>
+          <div class="muted">${esc(t("diff_no_baseline"))}</div>
+        </div>
+      `;
+      return;
+    }
+    const newList = baseline.new_issues || [];
+    const fixedList = baseline.resolved_issues || [];
+    const delta = Number(baseline.score_delta || 0);
+    const deltaStr = delta >= 0 ? `+${delta}` : String(delta);
+    const regressed = newList.length > 0 || delta < 0;
+    const badgeClass = regressed ? "HIGH" : "PASS";
+    const badgeText = regressed ? t("diff_new_label") : t("sev_PASS");
+    const lines = [];
+    lines.push(`<div class="kv-line">${esc(t("diff_baseline_label"))}: <code>${esc(baseline.score)}/100 (${esc(baseline.grade)})</code> &middot; ${esc(t("diff_delta_label"))}: <code>${esc(deltaStr)}</code></div>`);
+    if (newList.length) {
+      lines.push(`<div class="kv-line"><span class="badge HIGH">${esc(t("diff_new_label"))}</span> <code>${esc(newList.join(", "))}</code></div>`);
+    }
+    if (fixedList.length) {
+      lines.push(`<div class="kv-line"><span class="badge PASS">${esc(t("diff_fixed_label"))}</span> <code>${esc(fixedList.join(", "))}</code></div>`);
+    }
+    if (!newList.length && !fixedList.length && delta === 0) {
+      lines.push(`<div class="muted">${esc(t("diff_no_change"))}</div>`);
+    }
+    box.innerHTML = `
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">${esc(t("diff_title"))}</div>
+          <span class="badge ${badgeClass}">${esc(badgeText)}</span>
+        </div>
+        <div class="detail-box">${lines.join("")}</div>
+      </div>
+    `;
+  }
+
+  async function loadAudit(saveBaseline = false) {
+    const data = await runFlyJson(saveBaseline ? "audit --save-baseline" : "audit");
     lastAuditJson = JSON.stringify(data, null, 2);
     document.getElementById("subtitle").textContent =
       `${t("kernel_label")} ${data.kernel} | ${data.issues} ${t("issues_unit")} · ${formatNowTime()}`;
@@ -1013,7 +1084,9 @@
     const gradeEl = document.getElementById("auditGrade");
     gradeEl.textContent = data.grade;
     gradeEl.className = `grade-badge grade-${/^[A-F]$/.test(data.grade) ? data.grade : "C"}`;
+    renderAuditDiff(data.baseline);
     document.getElementById("auditList").innerHTML = renderFindingsHtml(data.findings || []);
+    if (saveBaseline) toast(t("toast_audit_baseline_saved"));
   }
 
   async function loadInspectApps() {
@@ -1040,6 +1113,20 @@
     const summaryBadge = (data.leaked || 0) === 0
       ? `<span class="badge PASS">${esc(t("sev_PASS"))}</span>`
       : `<span class="badge HIGH">${esc(data.leaked)} ${esc(t("inspect_leaked_label"))}</span>`;
+    const b = data.baseline;
+    let diffHtml = "";
+    if (!b || !b.has_baseline) {
+      diffHtml = `<div class="muted">${esc(t("diff_no_baseline"))}</div>`;
+    } else {
+      const nl = b.new_leaked || [];
+      const fl = b.resolved || [];
+      const dl = [];
+      dl.push(`<div class="kv-line">${esc(t("diff_baseline_label"))}: <code>${esc(b.leaked_count ?? 0)} ${esc(t("inspect_leaked_label"))}</code></div>`);
+      if (nl.length) dl.push(`<div class="kv-line"><span class="badge HIGH">${esc(t("diff_new_label"))}</span> <code>${esc(nl.join(", "))}</code></div>`);
+      if (fl.length) dl.push(`<div class="kv-line"><span class="badge PASS">${esc(t("diff_fixed_label"))}</span> <code>${esc(fl.join(", "))}</code></div>`);
+      if (!nl.length && !fl.length) dl.push(`<div class="muted">${esc(t("diff_no_change"))}</div>`);
+      diffHtml = `<div class="detail-box">${dl.join("")}</div>`;
+    }
     let html = `
       <div class="card">
         <div class="card-head">
@@ -1047,6 +1134,7 @@
           ${summaryBadge}
         </div>
         ${(data.leaked || 0) === 0 ? `<div class="muted">${esc(t("inspect_batch_all_clean"))}</div>` : ""}
+        ${diffHtml}
       </div>
     `;
     html += rows.map((r) => {
@@ -1081,25 +1169,28 @@
     });
   }
 
-  async function runInspectAll() {
+  async function runInspectAll(saveBaseline = false) {
     const btn = document.getElementById("inspectAllBtn");
+    const bbtn = document.getElementById("inspectBaselineBtn");
     if (btn) {
       btn.disabled = true;
       btn.textContent = t("inspect_scanning");
     }
+    if (bbtn) bbtn.disabled = true;
     try {
-      const data = await runFlyJson("inspect --all");
+      const data = await runFlyJson(saveBaseline ? "inspect --all --save-baseline" : "inspect --all");
       lastInspectBatch = data;
       lastInspectData = null;
       document.getElementById("inspectScoreCard").classList.add("hidden");
       document.getElementById("inspectList").innerHTML = "";
       renderInspectBatch(data);
-      toast(`${t("toast_batch_done")} (${data.scanned ?? 0})`);
+      toast(saveBaseline ? t("toast_inspect_baseline_saved") : `${t("toast_batch_done")} (${data.scanned ?? 0})`);
     } finally {
       if (btn) {
         btn.disabled = false;
         btn.textContent = t("inspect_all");
       }
+      if (bbtn) bbtn.disabled = false;
     }
   }
 
@@ -1416,6 +1507,9 @@
       toast(t("toast_clipboard_err"));
     }
   });
+  document.getElementById("auditBaselineBtn").addEventListener("click", () =>
+    loadAudit(true).catch((e) => toast(e.message))
+  );
   document.getElementById("propsPreviewBtn").addEventListener("click", () =>
     loadProps(false).then(() => toast(t("toast_preview_ok"))).catch((e) => toast(e.message))
   );
@@ -1436,10 +1530,11 @@
     } catch (e) { toast(e.message); }
   });
   document.getElementById("inspectRunBtn").addEventListener("click", () => runInspectTarget().catch((e) => toast(e.message)));
-  document.getElementById("inspectAllBtn").addEventListener("click", () => runInspectAll().catch((e) => toast(e.message)));
+  document.getElementById("inspectAllBtn").addEventListener("click", () => runInspectAll(false).catch((e) => toast(e.message)));
   document.getElementById("inspectReloadAppsBtn").addEventListener("click", () =>
     loadInspectApps().then(() => toast(t("toast_refreshed"))).catch((e) => toast(e.message))
   );
+  document.getElementById("inspectBaselineBtn").addEventListener("click", () => runInspectAll(true).catch((e) => toast(e.message)));
   document.getElementById("watchSnapBtn").addEventListener("click", () =>
     loadWatch().then(() => toast(t("toast_snapshot_ok"))).catch((e) => toast(e.message))
   );

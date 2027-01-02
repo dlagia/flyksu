@@ -1,11 +1,11 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 
 use crate::audit::{is_stock_oem_ro_overlay, AuditReport, Finding, Severity};
 use crate::json::{JsonArr, JsonVal};
-use crate::sys::{read_trimmed, RuntimeConfig};
+use crate::sys::{now_unix, parse_kv_file, read_trimmed, write_kv_file, RuntimeConfig};
 
 const MAX_APPS_LISTED: usize = 150;
 const MAX_MAPS_LINES: usize = 50_000;
@@ -376,11 +376,83 @@ pub fn inspect_process(pid: u32, package: &str) -> Result<(u32, AuditReport), St
     Ok((uid, AuditReport::from_findings(package.to_string(), findings)))
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InspectDiff {
+    pub saved_at: u64,
+    pub baseline_leaked_count: u64,
+    pub new_leaked: Vec<String>,
+    pub resolved: Vec<String>,
+}
+
+pub fn save_inspect_baseline(state_dir: &Path, leaked_pkgs: &BTreeSet<String>) -> Result<(), String> {
+    let list: Vec<String> = leaked_pkgs.iter().cloned().collect();
+    let mut kv = BTreeMap::new();
+    kv.insert("saved_at".into(), now_unix().to_string());
+    kv.insert("leaked_count".into(), list.len().to_string());
+    kv.insert("leaked_pkgs".into(), list.join(","));
+    write_kv_file(&state_dir.join("inspect_baseline.state"), &kv)
+}
+
+pub fn diff_inspect_baseline(
+    state_dir: &Path,
+    current_leaked: &BTreeSet<String>,
+    current_clean: &BTreeSet<String>,
+) -> Option<InspectDiff> {
+    let kv = parse_kv_file(&state_dir.join("inspect_baseline.state"));
+    let baseline_leaked_count: u64 = kv.get("leaked_count")?.parse().ok()?;
+    let saved_at: u64 = kv.get("saved_at").and_then(|s| s.parse().ok()).unwrap_or(0);
+    let base_leaked: BTreeSet<String> = kv
+        .get("leaked_pkgs")
+        .map(|s| {
+            s.split(',')
+                .map(str::trim)
+                .filter(|x| !x.is_empty())
+                .map(ToOwned::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let new_leaked: Vec<String> = current_leaked.difference(&base_leaked).cloned().collect();
+    // Only mark an app resolved if it is currently running and verified 100/100 clean.
+    let resolved: Vec<String> = base_leaked
+        .intersection(current_clean)
+        .filter(|pkg| !current_leaked.contains(*pkg))
+        .cloned()
+        .collect();
+
+    Some(InspectDiff {
+        saved_at,
+        baseline_leaked_count,
+        new_leaked,
+        resolved,
+    })
+}
+
+fn inspect_baseline_json(diff: Option<&InspectDiff>, saved_now: bool) -> JsonVal {
+    match diff {
+        Some(d) => JsonVal::obj()
+            .bool("has_baseline", true)
+            .bool("baseline_saved", saved_now)
+            .uint("saved_at", d.saved_at)
+            .uint("leaked_count", d.baseline_leaked_count)
+            .field("new_leaked", JsonArr::from_strings(&d.new_leaked))
+            .field("resolved", JsonArr::from_strings(&d.resolved))
+            .build(),
+        None => JsonVal::obj()
+            .bool("has_baseline", false)
+            .bool("baseline_saved", saved_now)
+            .build(),
+    }
+}
+
 pub fn handle_inspect(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String> {
     let first = args.first().map(String::as_str).unwrap_or("--list");
     if first == "--all" || first == "all" {
+        let save_baseline = args[1..].iter().any(|a| a == "--save-baseline");
         let apps = list_running_apps();
         let mut results: Vec<(u32, u32, String, u32, &'static str, u64, Vec<String>)> = Vec::new();
+        let mut current_leaked = BTreeSet::new();
+        let mut current_clean = BTreeSet::new();
         for a in &apps {
             let Ok((uid, rep)) = inspect_process(a.pid, &a.package) else {
                 continue;
@@ -392,6 +464,11 @@ pub fn handle_inspect(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String
                 .map(|f| f.id.clone())
                 .collect();
             let issues = leak_ids.len() as u64;
+            if issues > 0 {
+                current_leaked.insert(a.package.clone());
+            } else {
+                current_clean.insert(a.package.clone());
+            }
             results.push((
                 a.pid,
                 uid,
@@ -406,6 +483,13 @@ pub fn handle_inspect(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String
         results.sort_by(|a, b| a.3.cmp(&b.3).then_with(|| a.2.cmp(&b.2)));
         let leaked_count = results.iter().filter(|r| r.5 > 0).count() as u64;
         let clean_count = (results.len() as u64).saturating_sub(leaked_count);
+
+        let mut saved_now = false;
+        if save_baseline && !cfg.dry_run {
+            save_inspect_baseline(&cfg.state_dir, &current_leaked)?;
+            saved_now = true;
+        }
+        let diff = diff_inspect_baseline(&cfg.state_dir, &current_leaked, &current_clean);
 
         if cfg.json {
             let mut arr = JsonArr::new();
@@ -427,6 +511,7 @@ pub fn handle_inspect(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String
                 .uint("scanned", results.len() as u64)
                 .uint("leaked", leaked_count)
                 .uint("clean", clean_count)
+                .field("baseline", inspect_baseline_json(diff.as_ref(), saved_now))
                 .field("results", arr.build())
                 .build();
             println!("{}", out.to_json_string());
@@ -437,6 +522,25 @@ pub fn handle_inspect(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String
                 leaked_count,
                 clean_count
             );
+            if let Some(ref d) = diff {
+                println!(
+                    "Baseline: leaked={} | +NEW: {} | -FIXED: {}",
+                    d.baseline_leaked_count,
+                    if d.new_leaked.is_empty() {
+                        "none".into()
+                    } else {
+                        d.new_leaked.join(", ")
+                    },
+                    if d.resolved.is_empty() {
+                        "none".into()
+                    } else {
+                        d.resolved.join(", ")
+                    }
+                );
+            }
+            if saved_now {
+                println!("Saved current batch scan as baseline.");
+            }
             for (pid, _, pkg, score, grade, issues, leak_ids) in &results {
                 if *issues > 0 {
                     println!(
@@ -559,5 +663,25 @@ mod tests {
     fn parses_tracer_pid_and_uid() {
         let st = "Name:\tapp\nTracerPid:\t42\nUid:\t10261\t10261\t10261\t10261\n";
         assert_eq!(parse_status_uid_and_tracer(st), (10261, 42));
+    }
+
+    #[test]
+    fn tracks_inspect_batch_baseline_without_false_resolves() {
+        let tmp = std::env::temp_dir().join(format!("flyksu_insp_diff_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        let base: BTreeSet<String> = ["com.old.fixed".into(), "com.closed.app".into()].into();
+        save_inspect_baseline(&tmp, &base).unwrap();
+
+        let cur_leaked: BTreeSet<String> = ["com.new.leak".into()].into();
+        let cur_clean: BTreeSet<String> = ["com.old.fixed".into(), "com.other.clean".into()].into();
+        let diff = diff_inspect_baseline(&tmp, &cur_leaked, &cur_clean).unwrap();
+
+        assert_eq!(diff.baseline_leaked_count, 2);
+        assert_eq!(diff.new_leaked, vec!["com.new.leak"]);
+        // com.closed.app is not running, so only com.old.fixed counts as resolved.
+        assert_eq!(diff.resolved, vec!["com.old.fixed"]);
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

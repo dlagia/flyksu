@@ -24,6 +24,7 @@ pub fn escape_str(s: &str) -> String {
 pub enum JsonVal {
     Null,
     Bool(bool),
+    Int(i64),
     Uint(u64),
     Str(String),
     Arr(Vec<JsonVal>),
@@ -49,6 +50,7 @@ impl JsonVal {
         match self {
             JsonVal::Null => out.push_str("null"),
             JsonVal::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+            JsonVal::Int(i) => out.push_str(&i.to_string()),
             JsonVal::Uint(u) => out.push_str(&u.to_string()),
             JsonVal::Str(s) => out.push_str(&escape_str(s)),
             JsonVal::Arr(items) => {
@@ -100,6 +102,10 @@ impl JsonObj {
 
     pub fn bool(self, key: impl Into<String>, val: bool) -> Self {
         self.field(key, JsonVal::Bool(val))
+    }
+
+    pub fn int(self, key: impl Into<String>, val: i64) -> Self {
+        self.field(key, JsonVal::Int(val))
     }
 
     pub fn uint(self, key: impl Into<String>, val: u64) -> Self {

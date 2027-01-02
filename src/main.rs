@@ -36,8 +36,8 @@ GLOBAL OPTIONS:
 
 COMMANDS:
   status                  Quick combined summary (audit score + guard + overlay + props)
-  audit                   Scan mounts, SELinux, fs traces, env, props, kernel cmdline/bootconfig
-  inspect <--list|--all|pkg|pid> Inspect one app or batch-scan all running apps (mountinfo/maps/env/TracerPid)
+  audit [--save-baseline] Scan mounts, SELinux, fs, env, props, cmdline, empirical probe + baseline diff
+  inspect <--list|--all [--save-baseline]|pkg|pid> Inspect one app or batch-scan all running apps + diff
   props check             Check cross-partition fingerprint/model/security prop consistency
   props sync [--apply]    Preview or apply HIGH-priority props via resetprop -n (--all for OEM diffs)
   props custom <subcmd>   Manage custom props.conf rules: list | set <key> <value> | del <key>
@@ -167,7 +167,7 @@ fn run() -> Result<(), String> {
 
     match cmd {
         "status" => handle_status(&cfg),
-        "audit" => audit::handle_audit(&cfg),
+        "audit" => audit::handle_audit(&cfg, rest),
         "inspect" => inspect::handle_inspect(&cfg, rest),
         "props" => props::handle_props(&cfg, rest),
         "watch" => watch::handle_watch(&cfg, rest),

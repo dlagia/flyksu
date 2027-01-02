@@ -22,7 +22,7 @@ Modul KernelSU serba-ada yang ditulis 100% dalam **Pure Rust (`std`, tanpa crate
 ## Instalasi, Update & Hapus Modul
 
 ### Instalasi Baru
-1. Unduh `flyksu-v1.8.0-arm64.zip` dari [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest).
+1. Unduh `flyksu-v1.9.0-arm64.zip` dari [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest).
 2. Flash zip melalui KernelSU Manager.
 3. Reboot 1x.
 
@@ -45,7 +45,7 @@ Modul KernelSU serba-ada yang ditulis 100% dalam **Pure Rust (`std`, tanpa crate
    - Tambahkan modul penting ke **Modul Terlindungi** bila perlu (pisah koma, contoh: `flyksu,rezygisk`; `flyksu` selalu dilindungi).
    - Tekan **Simpan**.
 4. Buka tab **Properti** -> tekan **Sinkronkan** (menutup leak `TINGGI` saat itu juga).
-5. Buka tab **Audit** -> tekan **Hardening** -> periksa skor dan hasil pemeriksaan.
+5. Buka tab **Audit** -> tekan **Hardening** -> pastikan skor (`100/100`) -> tekan **Simpan Baseline** agar setiap update modul/kernel di masa depan langsung menandai kebocoran baru secara otomatis.
 
 ---
 
@@ -58,10 +58,11 @@ Menilai kebersihan sistem dengan skor 0–100 (Grade A–F) tanpa mengubah siste
 - **SELinux & Sistem Berkas**: memastikan SELinux `Enforcing`, memeriksa izin `/data/adb` (`0700`), mendeteksi sisa path `su`/Magisk (peka terhadap `/system/bin/su` virtual KernelSU), serta memindai `/data/local/tmp` dari alat debug sisa (`frida*`, `ksud`, `strace`, dll.).
 - **Properti & Environment**: memverifikasi flag verified-boot inti, menangkap tag recovery/debug (`twrp`, `eng`, `userdebug`, `test-keys`) pada fingerprint partisi, mengecek USB Debugging (`adbd`), dan menandai kebocoran `LD_PRELOAD`.
 - **Uji Empiris Non-Root (`uid=65534`)**: saat berjalan sebagai root, otomatis menjalankan proses terisolasi `nobody` (`uid=65534`, hak & grup diturunkan penuh) untuk membuktikan langsung apakah `/system/bin/su` tersembunyi, `/data/adb` terblokir, `/proc/cmdline` & `/proc/bootconfig` terblokir atau tersamar bersih, dan `dmesg` terblokir.
+- **Perbandingan Baseline / Regresi (`audit --save-baseline`)**: menyimpan patokan kondisi bersih di `/data/adb/flyksu/audit_baseline.state` (`0600`) dan otomatis membandingkan setiap scan berikutnya (selisih skor, temuan `+BARU`, dan `-BERES`).
 
 ### 1b. Inspeksi Stealth per Aplikasi & Massal (`flyksu inspect`)
 - Memeriksa **sudut pandang aplikasi yang sedang berjalan** (`/proc/<pid>/mountinfo`, `/proc/<pid>/maps`, `/proc/<pid>/environ`, `TracerPid`, dan domain SELinux) untuk membuktikan apakah KSU umount, SUSFS, & Zygisk hiding benar-benar efektif di proses app tersebut.
-- **Pindai Semua Aplikasi (`flyksu inspect --all`)**: memindai seluruh aplikasi user yang sedang berjalan sekaligus dalam 1 klik, mengurutkan aplikasi yang bocor (`skor < 100`) paling atas beserta label temuan, dan tombol **Detail** di WebUI untuk membuka laporan lengkap tiap aplikasi.
+- **Pindai Semua Aplikasi (`flyksu inspect --all [--save-baseline]`)**: memindai seluruh aplikasi user yang sedang berjalan sekaligus dalam 1 klik, mengurutkan aplikasi yang bocor (`skor < 100`) paling atas, membandingkan terhadap baseline aplikasi tersimpan (`+BARU` bocor vs `-BERES` yang dipastikan aktif & `100/100`), dan tombol **Detail** untuk membuka laporan lengkap tiap aplikasi.
 - Tidak pernah mencetak nilai/rahasia env aplikasi (hanya mengecek nama kunci root/injeksi) dan mengabaikan `memfd` ART JIT standar.
 
 ### 2. Konsistensi Properti & Aturan Kustom (`flyksu props`)
@@ -106,8 +107,8 @@ Menilai kebersihan sistem dengan skor 0–100 (Grade A–F) tanpa mengubah siste
 
 | Tab | Fungsi | Tombol Utama |
 | --- | --- | --- |
-| **Audit** | Memberi skor kebersihan sistem (0–100, Grade A–F): SUSFS, `/proc/mounts`, SELinux, `su` virtual, `/data/adb`, env, properti keamanan, leak fingerprint recovery/debug, `adbd`, `/proc/cmdline`, `/proc/bootconfig`, `kptr_restrict`, `dmesg_restrict`, `tracefs` aktif, `/data/local/tmp`, dobel Zygisk, dan uji empiris non-root `uid=65534`. | **Hardening**, **Salin JSON**. |
-| **Inspeksi** | Memeriksa 1 aplikasi atau memindai massal **semua aplikasi user yang berjalan** (`/proc/<pid>/mountinfo`, `maps`, `environ`, `TracerPid`, SELinux) dengan peringkat bocor paling atas. | **Inspeksi App**, **Pindai Semua**, **Muat Daftar App**, **Detail**. |
+| **Audit** | Memberi skor kebersihan sistem (0–100, Grade A–F): SUSFS, `/proc/mounts`, SELinux, `su` virtual, `/data/adb`, env, properti keamanan, leak fingerprint recovery/debug, `adbd`, `/proc/cmdline`, `/proc/bootconfig`, `kptr_restrict`, `dmesg_restrict`, `tracefs` aktif, `/data/local/tmp`, dobel Zygisk, uji empiris non-root `uid=65534`, dan **Perbandingan Baseline** otomatis. | **Hardening**, **Salin JSON**, **Simpan Baseline**. |
+| **Inspeksi** | Memeriksa 1 aplikasi atau memindai massal **semua aplikasi user yang berjalan** (`/proc/<pid>/mountinfo`, `maps`, `environ`, `TracerPid`, SELinux), mengurutkan yang bocor di atas, dan membandingkan terhadap baseline (`+BARU` / `-BERES`). | **Inspeksi App**, **Pindai Semua**, **Muat Daftar App**, **Simpan Baseline**, **Detail**. |
 | **Properti** | Membandingkan properti antar partisi (`system`, `vendor`, `product`, `odm`, `bootimage`), flag keamanan, dan mengelola aturan kustom `props.conf`. | **Simulasi**, **Sinkronkan**, **Tambah / Simpan Aturan**, **Hapus**. |
 | **Pantau** | Snapshot ramah kernel 4.14 untuk `/proc/self/mountinfo`, jumlah `avc: denied` dari `dmesg`/`logcat`, dan daftar tracepoint `tracefs`. | **Ambil Snapshot** (ambil data terbaru dan simpan ke `watch.jsonl`). |
 | **Guard** | Menampilkan hitungan gagal boot, tahap rescue, modul terlindungi, daftar modul yang dinonaktifkan Rescue, serta `delta` + `total` AVC terhadap ambang. | **Reset Counter** (reset hitungan boot/tahap), **Pulihkan Modul** (aktifkan kembali modul yang sempat dinonaktifkan Rescue). |
@@ -118,8 +119,8 @@ Menilai kebersihan sistem dengan skor 0–100 (Grade A–F) tanpa mengubah siste
 
 | Menu | Langkah Optimasi Terbaik | Manfaat Nyata |
 | --- | --- | --- |
-| **1. Audit** | Tekan **Hardening** 1x dan selesaikan semua temuan `TINGGI`/`KRITIS` sampai skor `90–100 (Grade A)` dan uji empiris `uid=65534` berstatus `AMAN`. | Menangkap kebocoran sistem yang sering terlewat (`twrp`/`eng`/`test-keys`, `dmesg_restrict=0`, file sisa `/data/local/tmp`, dobel Zygisk, `adbd`) serta membuktikan isolasi non-root secara empiris sebelum terdeteksi aplikasi sensitif. |
-| **2. Inspeksi** | Buka aplikasi harian/sensitif lalu tekan **Pindai Semua** untuk menemukan aplikasi di bawah `100/100`, lalu tekan **Detail** (atau pilih 1 app dan tekan **Inspeksi App**). | Mengaudit seluruh aplikasi aktif sekaligus dari **sudut pandang proses masing-masing app** (`mountinfo`, `maps`, `environ`, `TracerPid`, SELinux) agar salah konfigurasi denylist, KSU umount, SUSFS, atau scope Zygisk langsung ketahuan tanpa tebak-tebakan. |
+| **1. Audit** | Tekan **Hardening** 1x, bereskan temuan `TINGGI`/`KRITIS` sampai `100/100 (Grade A)`, lalu tekan **Simpan Baseline**. | Menangkap kebocoran sistem, membuktikan isolasi non-root (`uid=65534`), dan otomatis memberi tanda `+BARU` bila suatu saat update modul/kernel memicu kebocoran baru. |
+| **2. Inspeksi** | Buka aplikasi harian/sensitif, tekan **Pindai Semua**, pastikan bersih, lalu tekan **Simpan Baseline** (tekan **Detail** pada app yang bocor). | Mengaudit seluruh aplikasi aktif sekaligus dari **sudut pandang proses masing-masing app** dan langsung menangkap app yang baru bocor (`+BARU`) setelah ubah Zygisk/LSPosed/SUSFS tanpa tebak-tebakan. |
 | **3. Properti** | Tekan **Sinkronkan** (mode aman khusus `TINGGI`), dan isi **Aturan Kustom** (`props.conf`) hanya bila memang perlu. | Menutup leak fingerprint recovery/debug dan flag boot tidak aman tanpa menyentuh properti bawaan OEM (`missi`, vendor), sehingga fitur bawaan ROM tetap normal 100%. |
 | **4. Pantau** | Ambil **Snapshot** setelah pasang/update modul baru; gunakan CLI `--enable-tracefs` hanya saat debugging singkat. | Menampilkan lonjakan `avc: denied` SELinux dan perubahan mount dari kernel `4.14–6.6+` tanpa perlu eBPF/BTF; RAII + signal guard menjamin tracing selalu mati kembali (hemat baterai & nol jejak). |
 | **5. Guard** | Biarkan `rescue_mode=smart`, `max_boot_failures=3`, `protected_modules=flyksu`; jalankan **Cek Integritas** setelah ubah modul (lalu **Perbarui Baseline** bila aman). | Mencegah bootloop/wipe data lewat penyelamatan otomatis 2-tahap, mendeteksi skrip/binary modul yang berubah diam-diam, dan bebas false alarm berkat hitungan delta AVC per interval. |
@@ -127,6 +128,21 @@ Menilai kebersihan sistem dengan skor 0–100 (Grade A–F) tanpa mengubah siste
 | **7. Pengaturan** | Aktifkan **Sinkron Properti Otomatis** + **Hardening Kernel Otomatis**, biarkan **Nonaktifkan Otomatis saat Lonjakan AVC** `Nonaktif`, dan gunakan **Salin Backup** / **Backup Lokal**. | Menjaga skor `100/100` secara otomatis setiap reboot tanpa repot harian, serta memudahkan pindah ROM/HP tanpa terminal dan tanpa file sisa di `/sdcard`. |
 
 ---
+
+### Cara Kerja Baseline & Perbandingan Regresi (Panduan untuk Pemula)
+
+Bayangkan **Baseline** seperti **"foto patokan saat HP dalam kondisi sehat/bersih"**. Anda tidak perlu menghafal 14 item audit atau puluhan aplikasi satu per satu.
+
+1. **Simpan patokan sekali saja saat kondisi sudah bersih**:
+   - Di tab **Audit**: setelah skor mencapai `100/100 (Grade A)` (atau kondisi terbaik Anda), tekan **Simpan Baseline**.
+   - Di tab **Inspeksi** *(opsional)*: buka aplikasi harian/penting Anda, lalu tekan **Simpan Baseline** untuk menyimpan daftar aplikasi yang sudah bersih.
+2. **Setiap kali pasang/update modul KSU, kernel, SUSFS, atau Zygisk**:
+   - Cukup buka tab **Audit** (atau tekan **Pindai Semua** di tab **Inspeksi**). FlyKSU otomatis membandingkan kondisi sekarang dengan patokan yang pernah disimpan.
+3. **Cara membaca kartu Perbandingan Baseline (sangat mudah)**:
+   - **`Selisih: +0` / `Tidak ada penurunan`** (badge hijau `AMAN`): Aman 100%, tidak ada yang rusak akibat update.
+   - **`+BARU`** (badge oranye `TINGGI`): Muncul **kebocoran baru** setelah update (misalnya `props_fp_leaked` atau nama paket aplikasi yang baru bocor). Anda langsung tahu titik mana yang harus diperbaiki.
+   - **`-BERES`** (badge hijau `AMAN`): Masalah lama atau aplikasi yang tadinya bocor sekarang sudah teratasi. *(Khusus aplikasi, `-BERES` hanya muncul jika aplikasinya benar-benar sedang berjalan dan terverifikasi `100/100`—aplikasi yang sedang ditutup tidak akan salah dianggap beres.)*
+   - Setelah kondisi baru sudah aman dan sesuai keinginan, tekan **Simpan Baseline** lagi untuk memperbarui patokan.
 
 ### Penjelasan Menu Pengaturan (Untuk Pemula)
 
@@ -180,9 +196,9 @@ Lokasi binary: `/data/adb/modules/flyksu/bin/flyksu` (jalankan sebagai root lewa
 #   --modules-dir <path>   Default: /data/adb/modules
 
 flyksu status
-flyksu audit
+flyksu audit [--save-baseline]        # Audit sistem + auto bandingkan ke baseline
 flyksu inspect --list
-flyksu inspect --all                  # Pindai massal semua app berjalan (bocor di atas)
+flyksu inspect --all [--save-baseline] # Pindai massal semua app + bandingkan baseline
 flyksu inspect <paket_atau_pid>
 flyksu props check
 flyksu props sync                     # Simulasi (hanya item HIGH)
@@ -288,7 +304,7 @@ chmod +x build.sh
 ./build.sh
 ```
 
-Menghasilkan `dist/flyksu-v1.8.0-arm64.zip` dan `dist/flyksu-v1.8.0-arm64.zip.sha256`.
+Menghasilkan `dist/flyksu-v1.9.0-arm64.zip` dan `dist/flyksu-v1.9.0-arm64.zip.sha256`.
 
 ## Lisensi
 
