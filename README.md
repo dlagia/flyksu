@@ -112,6 +112,20 @@ Evaluates device hygiene with a 0–100 score (Grade A–F) without altering the
 | **Overlay** | Scans all installed KSU modules for mountable partitions, file counts, and overlapping file conflicts between active modules. | **Skip Mount / Enable Mount** (per-module toggle), **Minimal Profile** (`skip_mount` all overlays), **Full Profile** (enable all overlays). Reboot required for mount changes. |
 | **Settings** | Edits `flyksu.conf` and `guard.conf` with strict validation and views recent bounded logs. | **Save**, **Guard Log**, **Watch Log**. |
 
+### Menu Optimization & Real-World Benefits
+
+| Menu | Optimal Setup / Action | Real-World Benefit |
+| --- | --- | --- |
+| **1. Audit** | Tap **Harden** once and resolve any `HIGH`/`CRITICAL` findings until score reaches `90–100 (Grade A)`. | Catches overlooked system leaks (`twrp`/`eng`/`test-keys`, `dmesg_restrict=0`, `/data/local/tmp` leftovers, duplicate Zygisk, `adbd`) before sensitive apps see them. |
+| **2. Inspect** | Launch any target app, pick it in **Running App**, tap **Inspect App**, and verify `100/100 (Grade A)`. | Proves from the **app's own process view** (`mountinfo`, `maps`, `environ`, `TracerPid`, SELinux domain) that KSU umount, SUSFS, and Zygisk hiding actually work—no guesswork. |
+| **3. Props** | Tap **Sync Now** (safe `HIGH`-only mode) and add custom rules in `props.conf` only when specifically needed. | Eliminates leaked recovery/debug partition fingerprints and insecure boot flags while leaving stock OEM ROM props (`missi`, vendor strings) intact so ROM features never break. |
+| **4. Watch** | Take a **Snapshot** after installing/updating modules; use CLI `--enable-tracefs` only for short debugging sessions. | Reveals hidden SELinux `avc: denied` spikes and mount changes across Linux `4.14–6.6+` without eBPF/BTF overhead; RAII + signal guard ensures zero leftover kernel tracing or battery drain. |
+| **5. Guard** | Keep `rescue_mode=smart`, `max_boot_failures=3`, `protected_modules=flyksu`, and tap **Verify Modules** after module changes (then **Update Baseline** once confirmed safe). | Prevents bricking/wiping on bad module flashes via automatic 2-wave bootloop recovery, flags unexpected script/binary modifications, and avoids false uptime AVC alarms via per-interval delta. |
+| **6. Overlay** | Check **Mount Conflicts**, tap **Skip Mount** on modules that don't need `/system` overlays, or switch to **Minimal Profile**. | Shrinks active overlay surface in `/proc/mounts`, prevents silent file-overwrite clashes between modules, and makes troubleshooting cleaner. |
+| **7. Settings** | Turn `On` **Auto Props Sync** + **Auto Kernel Hardening**, keep **Auto-Disable on AVC Spike** `Off`, and use **Copy Backup** / **Backup Local**. | Keeps `100/100` hygiene automatically after every reboot with zero daily maintenance, and enables zero-terminal, zero-`/sdcard` config migration when changing ROMs or devices. |
+
+---
+
 ### Settings Tab Explained (Beginner Guide)
 
 | Setting Name in WebUI | Recommended | Plain-Language Meaning |

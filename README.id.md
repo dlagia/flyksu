@@ -112,6 +112,20 @@ Menilai kebersihan sistem dengan skor 0–100 (Grade A–F) tanpa mengubah siste
 | **Overlay** | Memindai semua modul KSU untuk partisi mount, jumlah berkas, dan deteksi konflik berkas yang saling timpa antar modul aktif. | **Lewati Mount / Aktifkan Mount** (toggle per modul), **Profil Minimal** (`skip_mount` semua overlay), **Profil Penuh** (aktifkan semua overlay). Perubahan mount berlaku setelah reboot. |
 | **Pengaturan** | Mengubah `flyksu.conf` & `guard.conf` dengan validasi ketat serta melihat log terbaru. | **Simpan**, **Log Guard**, **Log Pantau**. |
 
+### Optimasi & Manfaat Nyata Setiap Menu
+
+| Menu | Langkah Optimasi Terbaik | Manfaat Nyata |
+| --- | --- | --- |
+| **1. Audit** | Tekan **Hardening** 1x dan selesaikan semua temuan `TINGGI`/`KRITIS` sampai skor `90–100 (Grade A)`. | Menangkap kebocoran sistem yang sering terlewat (`twrp`/`eng`/`test-keys`, `dmesg_restrict=0`, file sisa `/data/local/tmp`, dobel Zygisk, `adbd`) sebelum terdeteksi aplikasi sensitif. |
+| **2. Inspeksi** | Buka aplikasi target, pilih di **Aplikasi Berjalan**, tekan **Inspeksi App**, pastikan hasilnya `100/100 (Grade A)`. | Membuktikan secara nyata dari **sudut pandang proses aplikasi itu sendiri** (`mountinfo`, `maps`, `environ`, `TracerPid`, SELinux) bahwa KSU umount, SUSFS, & Zygisk hiding benar-benar bekerja—bukan tebak-tebakan. |
+| **3. Properti** | Tekan **Sinkronkan** (mode aman khusus `TINGGI`), dan isi **Aturan Kustom** (`props.conf`) hanya bila memang perlu. | Menutup leak fingerprint recovery/debug dan flag boot tidak aman tanpa menyentuh properti bawaan OEM (`missi`, vendor), sehingga fitur bawaan ROM tetap normal 100%. |
+| **4. Pantau** | Ambil **Snapshot** setelah pasang/update modul baru; gunakan CLI `--enable-tracefs` hanya saat debugging singkat. | Menampilkan lonjakan `avc: denied` SELinux dan perubahan mount dari kernel `4.14–6.6+` tanpa perlu eBPF/BTF; RAII + signal guard menjamin tracing selalu mati kembali (hemat baterai & nol jejak). |
+| **5. Guard** | Biarkan `rescue_mode=smart`, `max_boot_failures=3`, `protected_modules=flyksu`; jalankan **Cek Integritas** setelah ubah modul (lalu **Perbarui Baseline** bila aman). | Mencegah bootloop/wipe data lewat penyelamatan otomatis 2-tahap, mendeteksi skrip/binary modul yang berubah diam-diam, dan bebas false alarm berkat hitungan delta AVC per interval. |
+| **6. Overlay** | Cek **Konflik Mount**, tekan **Lewati Mount** pada modul yang tidak perlu overlay `/system`, atau pakai **Profil Minimal**. | Memperkecil jejak overlay aktif di `/proc/mounts`, mencegah bentrok file antar modul aktif, dan mempermudah isolasi modul bermasalah. |
+| **7. Pengaturan** | Aktifkan **Sinkron Properti Otomatis** + **Hardening Kernel Otomatis**, biarkan **Nonaktifkan Otomatis saat Lonjakan AVC** `Nonaktif`, dan gunakan **Salin Backup** / **Backup Lokal**. | Menjaga skor `100/100` secara otomatis setiap reboot tanpa repot harian, serta memudahkan pindah ROM/HP tanpa terminal dan tanpa file sisa di `/sdcard`. |
+
+---
+
 ### Penjelasan Menu Pengaturan (Untuk Pemula)
 
 | Nama Opsi di WebUI | Disarankan | Arti Sederhana |
