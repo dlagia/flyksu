@@ -115,7 +115,7 @@ impl JsonArr {
     }
 }
 
-fn is_stock_oem_ro_overlay(src: &str, opts: &str) -> bool {
+pub fn is_stock_oem_ro_overlay(src: &str, opts: &str) -> bool {
     if src != "overlay" && src != "overlayfs" {
         return false;
     }

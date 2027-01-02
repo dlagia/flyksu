@@ -1,6 +1,8 @@
 (() => {
   const BIN = "/data/adb/modules/flyksu/bin/flyksu";
   const SAFE_ID = /^[A-Za-z0-9_.-]{1,64}$/;
+  const SAFE_PROP_KEY = /^[A-Za-z][A-Za-z0-9_.-]{0,95}$/;
+  const SAFE_TARGET = /^[A-Za-z0-9_.:-]{1,128}$/;
   const SAFE_CSV = /^[A-Za-z0-9_., -]{0,512}$/;
   const LANG_KEY = "flyksu_lang";
 
@@ -11,6 +13,7 @@
       refreshing: "Refreshing...",
       kernel_label: "Kernel",
       tab_audit: "Audit",
+      tab_inspect: "Inspect",
       tab_props: "Props",
       tab_watch: "Watch",
       tab_guard: "Guard",
@@ -20,6 +23,30 @@
       harden_now: "Harden",
       copy_json: "Copy JSON",
       props_title: "Property Consistency",
+      custom_props_title: "Custom Rules (props.conf)",
+      custom_prop_key: "Property Key",
+      custom_prop_val: "Value",
+      add_rule: "Add / Update Rule",
+      delete_rule: "Delete",
+      no_custom_rules: "No custom property rules saved.",
+      inspect_title: "Per-App Stealth Inspector",
+      inspect_hint: "Select a running app to inspect its own mounts, maps, env, TracerPid, and SELinux domain.",
+      inspect_select_label: "Running App",
+      inspect_manual_label: "Or Package / PID",
+      inspect_placeholder: "e.g. com.android.chrome or PID",
+      inspect_run: "Inspect App",
+      inspect_reload: "Reload Apps",
+      inspect_none: "No running user apps found",
+      integrity_title: "Module Integrity Watcher",
+      integrity_hint: "Verify scripts and binaries in /data/adb/modules against saved baseline.",
+      verify_modules: "Verify Modules",
+      update_baseline: "Update Baseline",
+      integrity_clean: "All tracked module files match the saved baseline.",
+      integrity_changed: "Changes detected against baseline:",
+      integrity_added: "ADDED",
+      integrity_modified: "MODIFIED",
+      integrity_removed: "REMOVED",
+      tracked_files_label: "Tracked files",
       dry_run: "Dry-Run",
       sync_now: "Sync Now",
       watch_title: "Kernel 4.14 Mount / AVC / Tracefs",
@@ -109,6 +136,12 @@
       toast_restore_ok: "Config restored",
       toast_backup_empty: "Paste backup text first",
       toast_backup_too_large: "Backup file exceeds 64 KB limit",
+      toast_rule_saved: "Custom rule saved",
+      toast_rule_deleted: "Custom rule deleted",
+      toast_invalid_prop_key: "Invalid property key format",
+      toast_inspect_need_target: "Select or enter a running app/PID",
+      toast_baseline_updated: "Module integrity baseline updated",
+      toast_verify_done: "Integrity check finished",
       // Severity & state badges
       sev_PASS: "PASS",
       sev_LOW: "LOW",
@@ -208,6 +241,27 @@
       audit_hint_zygisk_single: "Keep only one Zygisk implementation enabled and restrict LSPosed scope.",
       audit_title_zygisk_conflict: "{n} Zygisk implementations active simultaneously",
       audit_hint_zygisk_conflict: "Disable duplicate Zygisk modules so only one implementation runs at a time.",
+      // Per-app inspect findings
+      audit_title_app_mounts_clean: "App mount namespace is clean",
+      audit_hint_app_mounts_clean: "KSU umount / SUSFS mount hiding is effective for this process.",
+      audit_title_app_mounts_leaked: "{n} root/module mount(s) visible to app",
+      audit_hint_app_mounts_leaked: "Enable KSU Unmount by default for this app and verify SUSFS mount-hide.",
+      audit_title_app_maps_clean: "App memory maps free of root/hook traces",
+      audit_hint_app_maps_clean: "Keep module scopes restricted away from sensitive apps.",
+      audit_title_app_maps_leaked: "{n} suspicious memory map entry(ies) visible",
+      audit_hint_app_maps_leaked: "Exclude this app from Zygisk/LSPosed scope and check denylist/SUSFS.",
+      audit_title_app_env_clean: "App environment variables clean",
+      audit_hint_app_env_clean: "Environment isolation is clean.",
+      audit_title_app_env_leaked: "{n} root/injection env marker(s) in app",
+      audit_hint_app_env_leaked: "Remove global LD_PRELOAD or /data/adb PATH exports.",
+      audit_title_app_tracer_clean: "No ptrace debugger attached to app",
+      audit_hint_app_tracer_clean: "Process is not being traced.",
+      audit_title_app_tracer_attached: "Debugger/ptrace attached to app",
+      audit_hint_app_tracer_attached: "Stop active debugging/strace/frida sessions on this app.",
+      audit_title_app_ctx_ok: "App running in normal non-root SELinux context",
+      audit_hint_app_ctx_ok: "Expected non-root app domain.",
+      audit_title_app_ctx_root: "App is running in a root SELinux domain",
+      audit_hint_app_ctx_root: "Revoke root access for this app in KernelSU Manager if not required.",
       // Props mismatch reasons
       prop_reason_fp_leaked: "Partition fingerprint exposes custom recovery/debug tags (safe to sync).",
       prop_reason_fp_oem_diff: "OEM partition fingerprint differs from ro.build.fingerprint (optional; kept untouched in safe sync).",
@@ -230,6 +284,7 @@
       refreshing: "Memuat...",
       kernel_label: "Kernel",
       tab_audit: "Audit",
+      tab_inspect: "Inspeksi",
       tab_props: "Properti",
       tab_watch: "Pantau",
       tab_guard: "Guard",
@@ -239,6 +294,30 @@
       harden_now: "Hardening",
       copy_json: "Salin JSON",
       props_title: "Konsistensi Properti",
+      custom_props_title: "Aturan Kustom (props.conf)",
+      custom_prop_key: "Kunci Properti",
+      custom_prop_val: "Nilai",
+      add_rule: "Tambah / Simpan Aturan",
+      delete_rule: "Hapus",
+      no_custom_rules: "Belum ada aturan properti kustom.",
+      inspect_title: "Inspeksi Stealth per Aplikasi",
+      inspect_hint: "Pilih aplikasi yang berjalan untuk cek mount, maps, env, TracerPid, dan konteks SELinux dari sudut pandang app tersebut.",
+      inspect_select_label: "Aplikasi Berjalan",
+      inspect_manual_label: "Atau Nama Paket / PID",
+      inspect_placeholder: "misal com.android.chrome atau PID",
+      inspect_run: "Inspeksi App",
+      inspect_reload: "Muat Daftar App",
+      inspect_none: "Tidak ada aplikasi user yang sedang berjalan",
+      integrity_title: "Pemantau Integritas Modul",
+      integrity_hint: "Bandingkan skrip & binary di /data/adb/modules terhadap baseline tersimpan.",
+      verify_modules: "Cek Integritas",
+      update_baseline: "Perbarui Baseline",
+      integrity_clean: "Seluruh berkas modul sesuai dengan baseline tersimpan.",
+      integrity_changed: "Terdeteksi perubahan dibanding baseline:",
+      integrity_added: "BARU",
+      integrity_modified: "BERUBAH",
+      integrity_removed: "DIHAPUS",
+      tracked_files_label: "Berkas dipantau",
       dry_run: "Simulasi",
       sync_now: "Sinkronkan",
       watch_title: "Monitor Mount / AVC / Tracefs 4.14",
@@ -328,6 +407,12 @@
       toast_restore_ok: "Konfigurasi dipulihkan",
       toast_backup_empty: "Tempel teks backup terlebih dahulu",
       toast_backup_too_large: "Ukuran file backup melebihi batas 64 KB",
+      toast_rule_saved: "Aturan kustom tersimpan",
+      toast_rule_deleted: "Aturan kustom dihapus",
+      toast_invalid_prop_key: "Format kunci properti tidak valid",
+      toast_inspect_need_target: "Pilih atau isi paket/PID aplikasi",
+      toast_baseline_updated: "Baseline integritas modul diperbarui",
+      toast_verify_done: "Pemeriksaan integritas selesai",
       // Severity & state badges
       sev_PASS: "AMAN",
       sev_LOW: "RENDAH",
@@ -427,6 +512,27 @@
       audit_hint_zygisk_single: "Pertahankan hanya 1 modul Zygisk aktif dan batasi scope LSPosed.",
       audit_title_zygisk_conflict: "{n} implementasi Zygisk aktif bersamaan",
       audit_hint_zygisk_conflict: "Nonaktifkan modul Zygisk ganda agar hanya 1 implementasi yang berjalan.",
+      // Per-app inspect findings
+      audit_title_app_mounts_clean: "Mount namespace aplikasi bersih",
+      audit_hint_app_mounts_clean: "KSU umount / SUSFS mount-hide bekerja efektif pada proses ini.",
+      audit_title_app_mounts_leaked: "{n} mount root/modul terlihat oleh aplikasi",
+      audit_hint_app_mounts_leaked: "Aktifkan Unmount default KSU untuk app ini dan cek SUSFS mount-hide.",
+      audit_title_app_maps_clean: "Memory maps aplikasi bebas jejak root/hook",
+      audit_hint_app_maps_clean: "Pertahankan scope modul tetap dibatasi dari aplikasi sensitif.",
+      audit_title_app_maps_leaked: "{n} entri memory maps mencurigakan terlihat",
+      audit_hint_app_maps_leaked: "Keluarkan aplikasi ini dari scope Zygisk/LSPosed dan cek denylist/SUSFS.",
+      audit_title_app_env_clean: "Variabel environment aplikasi bersih",
+      audit_hint_app_env_clean: "Isolasi environment sudah bersih.",
+      audit_title_app_env_leaked: "{n} penanda env root/injeksi di aplikasi",
+      audit_hint_app_env_leaked: "Hapus ekspor global LD_PRELOAD atau PATH /data/adb.",
+      audit_title_app_tracer_clean: "Tidak ada debugger ptrace terpasang",
+      audit_hint_app_tracer_clean: "Proses tidak sedang ditelusuri.",
+      audit_title_app_tracer_attached: "Debugger/ptrace terpasang pada aplikasi",
+      audit_hint_app_tracer_attached: "Hentikan sesi debugging/strace/frida yang aktif pada aplikasi ini.",
+      audit_title_app_ctx_ok: "Aplikasi berjalan di konteks SELinux non-root normal",
+      audit_hint_app_ctx_ok: "Domain SELinux aplikasi sesuai standar.",
+      audit_title_app_ctx_root: "Aplikasi berjalan di domain SELinux root",
+      audit_hint_app_ctx_root: "Cabut izin root aplikasi ini di KernelSU Manager jika tidak diperlukan.",
       // Props mismatch reasons
       prop_reason_fp_leaked: "Fingerprint partisi mengekspos tag recovery/debug (aman untuk disinkronkan).",
       prop_reason_fp_oem_diff: "Fingerprint partisi bawaan OEM berbeda dari ro.build.fingerprint (opsional; tidak diubah pada sinkronisasi aman).",
@@ -449,6 +555,7 @@
       refreshing: "刷新中...",
       kernel_label: "内核",
       tab_audit: "检测",
+      tab_inspect: "应用检测",
       tab_props: "属性",
       tab_watch: "监控",
       tab_guard: "防护",
@@ -458,6 +565,30 @@
       harden_now: "一键加固",
       copy_json: "复制 JSON",
       props_title: "属性一致性",
+      custom_props_title: "自定义规则 (props.conf)",
+      custom_prop_key: "属性键",
+      custom_prop_val: "属性值",
+      add_rule: "添加 / 更新规则",
+      delete_rule: "删除",
+      no_custom_rules: "暂无自定义属性规则。",
+      inspect_title: "单应用隐身视角检测",
+      inspect_hint: "选择正在运行的应用，直接检测其自身挂载、内存映射、环境变量、TracerPid 与 SELinux 域。",
+      inspect_select_label: "运行中的应用",
+      inspect_manual_label: "或手动输入包名 / PID",
+      inspect_placeholder: "例如 com.android.chrome 或 PID",
+      inspect_run: "检测应用",
+      inspect_reload: "刷新列表",
+      inspect_none: "未发现正在运行的用户应用",
+      integrity_title: "模块完整性监控",
+      integrity_hint: "对比 /data/adb/modules 中的脚本与二进制文件是否相对基线发生变更。",
+      verify_modules: "校验模块",
+      update_baseline: "更新基线",
+      integrity_clean: "所有受监控模块文件均与基线一致。",
+      integrity_changed: "检测到相对基线的变更：",
+      integrity_added: "新增",
+      integrity_modified: "修改",
+      integrity_removed: "移除",
+      tracked_files_label: "监控文件数",
       dry_run: "预览",
       sync_now: "立即同步",
       watch_title: "内核 4.14 挂载 / AVC / Tracefs 监控",
@@ -547,6 +678,12 @@
       toast_restore_ok: "配置已恢复",
       toast_backup_empty: "请先粘贴备份文本",
       toast_backup_too_large: "备份文件超过 64 KB 限制",
+      toast_rule_saved: "自定义规则已保存",
+      toast_rule_deleted: "自定义规则已删除",
+      toast_invalid_prop_key: "属性键格式无效",
+      toast_inspect_need_target: "请选择或输入运行中的应用/PID",
+      toast_baseline_updated: "模块完整性基线已更新",
+      toast_verify_done: "完整性校验完成",
       // Severity & state badges
       sev_PASS: "通过",
       sev_LOW: "低",
@@ -646,6 +783,27 @@
       audit_hint_zygisk_single: "保持仅启用单个 Zygisk 实现并精简 LSPosed 作用域。",
       audit_title_zygisk_conflict: "同时启用了 {n} 个 Zygisk 实现",
       audit_hint_zygisk_conflict: "请禁用重复的 Zygisk 模块，避免冲突与重复内存痕迹。",
+      // Per-app inspect findings
+      audit_title_app_mounts_clean: "应用挂载命名空间干净",
+      audit_hint_app_mounts_clean: "KSU 卸载 / SUSFS 挂载隐藏已对该进程生效。",
+      audit_title_app_mounts_leaked: "应用可见 {n} 项 root/模块挂载",
+      audit_hint_app_mounts_leaked: "请为该应用开启 KSU 默认卸载并检查 SUSFS 隐藏挂载。",
+      audit_title_app_maps_clean: "应用内存映射无 root/Hook 痕迹",
+      audit_hint_app_maps_clean: "请继续限制模块作用域，避免注入敏感应用。",
+      audit_title_app_maps_leaked: "应用内存映射可见 {n} 项可疑记录",
+      audit_hint_app_maps_leaked: "请将该应用移出 Zygisk/LSPosed 作用域并检查排除列表/SUSFS。",
+      audit_title_app_env_clean: "应用环境变量干净",
+      audit_hint_app_env_clean: "环境变量隔离状态良好。",
+      audit_title_app_env_leaked: "应用存在 {n} 项 root/注入环境变量标记",
+      audit_hint_app_env_leaked: "请清理全局 LD_PRELOAD 或 /data/adb PATH 导出。",
+      audit_title_app_tracer_clean: "未发现附加的 ptrace 调试器",
+      audit_hint_app_tracer_clean: "当前进程未被跟踪。",
+      audit_title_app_tracer_attached: "检测到调试器/ptrace 已附加",
+      audit_hint_app_tracer_attached: "请停止针对该应用的调试、strace 或 frida 会话。",
+      audit_title_app_ctx_ok: "应用运行在正常非 root SELinux 上下文",
+      audit_hint_app_ctx_ok: "符合常规应用安全域。",
+      audit_title_app_ctx_root: "应用正运行在 root SELinux 域中",
+      audit_hint_app_ctx_root: "如非必需，请在 KernelSU Manager 中撤销该应用的 root 权限。",
       // Props mismatch reasons
       prop_reason_fp_leaked: "分区指纹暴露了自定义 Recovery 或调试标记（可安全同步修复）。",
       prop_reason_fp_oem_diff: "原厂 OEM 分区指纹与 ro.build.fingerprint 不同（可选，安全同步默认保留原值）。",
@@ -786,17 +944,8 @@
     return JSON.parse(out.trim());
   }
 
-  async function loadAudit() {
-    const data = await runFlyJson("audit");
-    lastAuditJson = JSON.stringify(data, null, 2);
-    document.getElementById("subtitle").textContent =
-      `${t("kernel_label")} ${data.kernel} | ${data.issues} ${t("issues_unit")} · ${formatNowTime()}`;
-    document.getElementById("auditScore").textContent = `${data.score}/100`;
-    const gradeEl = document.getElementById("auditGrade");
-    gradeEl.textContent = data.grade;
-    gradeEl.className = `grade-badge grade-${/^[A-F]$/.test(data.grade) ? data.grade : "C"}`;
-    const list = document.getElementById("auditList");
-    list.innerHTML = data.findings.map((f) => {
+  function renderFindingsHtml(findings) {
+    return findings.map((f) => {
       const title = localizeFindingTitle(f);
       const hint = localizeFindingHint(f);
       const cat = tOpt(`cat_${f.category}`, f.category);
@@ -812,6 +961,83 @@
         </div>
       `;
     }).join("");
+  }
+
+  async function loadAudit() {
+    const data = await runFlyJson("audit");
+    lastAuditJson = JSON.stringify(data, null, 2);
+    document.getElementById("subtitle").textContent =
+      `${t("kernel_label")} ${data.kernel} | ${data.issues} ${t("issues_unit")} · ${formatNowTime()}`;
+    document.getElementById("auditScore").textContent = `${data.score}/100`;
+    const gradeEl = document.getElementById("auditGrade");
+    gradeEl.textContent = data.grade;
+    gradeEl.className = `grade-badge grade-${/^[A-F]$/.test(data.grade) ? data.grade : "C"}`;
+    document.getElementById("auditList").innerHTML = renderFindingsHtml(data.findings || []);
+  }
+
+  async function loadInspectApps() {
+    const data = await runFlyJson("inspect --list");
+    const sel = document.getElementById("inspectAppSelect");
+    const apps = data.apps || [];
+    if (!apps.length) {
+      sel.innerHTML = `<option value="">${esc(t("inspect_none"))}</option>`;
+      return;
+    }
+    const prev = sel.value;
+    sel.innerHTML = apps.map((a) =>
+      `<option value="${esc(a.pid)}">${esc(a.package)} (PID ${esc(a.pid)})</option>`
+    ).join("");
+    if (prev && apps.some((a) => String(a.pid) === prev)) sel.value = prev;
+  }
+
+  async function runInspectTarget() {
+    const manual = document.getElementById("inspectTargetInput").value.trim();
+    const selVal = document.getElementById("inspectAppSelect").value;
+    const target = manual || selVal;
+    if (!target) {
+      toast(t("toast_inspect_need_target"));
+      return;
+    }
+    if (!SAFE_TARGET.test(target) || target.includes("..")) {
+      toast(t("toast_inspect_need_target"));
+      return;
+    }
+    const data = await runFlyJson(`inspect ${shellQuote(target)}`);
+    document.getElementById("inspectScoreCard").classList.remove("hidden");
+    document.getElementById("inspectPkgLabel").textContent =
+      `${data.package} (PID ${data.pid}, UID ${data.uid})`;
+    document.getElementById("inspectScore").textContent = `${data.score}/100`;
+    const g = document.getElementById("inspectGrade");
+    g.textContent = data.grade;
+    g.className = `grade-badge grade-${/^[A-F]$/.test(data.grade) ? data.grade : "C"}`;
+    document.getElementById("inspectList").innerHTML = renderFindingsHtml(data.findings || []);
+  }
+
+  async function loadCustomProps() {
+    const data = await runFlyJson("props custom list");
+    const el = document.getElementById("customPropsList");
+    const rules = data.rules || [];
+    if (!rules.length) {
+      el.innerHTML = `<div class="muted">${esc(t("no_custom_rules"))}</div>`;
+      return;
+    }
+    el.innerHTML = rules.map((r) => `
+      <div class="detail-box mod-row">
+        <div class="mod-info"><code>${esc(r.key)}=${esc(r.value)}</code></div>
+        <button class="btn compact del-prop-rule" data-key="${esc(r.key)}">${esc(t("delete_rule"))}</button>
+      </div>
+    `).join("");
+    el.querySelectorAll(".del-prop-rule").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const key = btn.dataset.key;
+        if (!SAFE_PROP_KEY.test(key)) return;
+        try {
+          await runFlyJson(`props custom del ${shellQuote(key)}`);
+          toast(t("toast_rule_deleted"));
+          await loadProps(false);
+        } catch (err) { toast(err.message); }
+      });
+    });
   }
 
   async function loadProps(apply = false) {
@@ -848,6 +1074,8 @@
       toast(`${t("toast_synced")} ${ok}/${data.applied.length}`);
       // Reload post-sync state immediately so resolved items clear from the UI.
       await loadProps(false);
+    } else {
+      await loadCustomProps();
     }
   }
 
@@ -886,6 +1114,24 @@
         </div>
       </div>
     `;
+  }
+
+  async function runGuardVerify(update = false) {
+    const cmd = update ? "guard verify --update" : "guard verify";
+    const data = await runFlyJson(cmd);
+    document.getElementById("integrityMeta").textContent =
+      `${t("tracked_files_label")}: ${data.tracked_files ?? 0}`;
+    const box = document.getElementById("integrityList");
+    if (data.clean) {
+      box.innerHTML = `<div class="detail-box"><span class="badge PASS">${esc(t("sev_PASS"))}</span> ${esc(t("integrity_clean"))}</div>`;
+    } else {
+      const rows = [];
+      (data.added || []).forEach((f) => rows.push(`<div class="kv-line"><span class="badge LOW">${esc(t("integrity_added"))}</span> <code>${esc(f)}</code></div>`));
+      (data.modified || []).forEach((f) => rows.push(`<div class="kv-line"><span class="badge HIGH">${esc(t("integrity_modified"))}</span> <code>${esc(f)}</code></div>`));
+      (data.removed || []).forEach((f) => rows.push(`<div class="kv-line"><span class="badge CRITICAL">${esc(t("integrity_removed"))}</span> <code>${esc(f)}</code></div>`));
+      box.innerHTML = `<div class="detail-box"><div>${esc(t("integrity_changed"))}</div>${rows.join("")}</div>`;
+    }
+    toast(update ? t("toast_baseline_updated") : t("toast_verify_done"));
   }
 
   async function loadOverlay() {
@@ -995,6 +1241,7 @@
     const active = document.querySelector(".tab.active")?.dataset.tab || "audit";
     try {
       if (active === "audit") await loadAudit();
+      else if (active === "inspect") await loadInspectApps();
       else if (active === "props") await loadProps(false);
       else if (active === "watch") await loadWatch();
       else if (active === "guard") await loadGuard();
@@ -1054,6 +1301,25 @@
     loadProps(false).then(() => toast(t("toast_preview_ok"))).catch((e) => toast(e.message))
   );
   document.getElementById("propsSyncBtn").addEventListener("click", () => loadProps(true).catch((e) => toast(e.message)));
+  document.getElementById("addCustomPropBtn").addEventListener("click", async () => {
+    const key = document.getElementById("customPropKey").value.trim();
+    const val = document.getElementById("customPropVal").value.trim();
+    if (!SAFE_PROP_KEY.test(key)) {
+      toast(t("toast_invalid_prop_key"));
+      return;
+    }
+    try {
+      await runFlyJson(`props custom set ${shellQuote(key)} ${shellQuote(val)}`);
+      document.getElementById("customPropKey").value = "";
+      document.getElementById("customPropVal").value = "";
+      toast(t("toast_rule_saved"));
+      await loadProps(false);
+    } catch (e) { toast(e.message); }
+  });
+  document.getElementById("inspectRunBtn").addEventListener("click", () => runInspectTarget().catch((e) => toast(e.message)));
+  document.getElementById("inspectReloadAppsBtn").addEventListener("click", () =>
+    loadInspectApps().then(() => toast(t("toast_refreshed"))).catch((e) => toast(e.message))
+  );
   document.getElementById("watchSnapBtn").addEventListener("click", () =>
     loadWatch().then(() => toast(t("toast_snapshot_ok"))).catch((e) => toast(e.message))
   );
@@ -1068,6 +1334,8 @@
       await loadGuard();
     } catch (e) { toast(e.message); }
   });
+  document.getElementById("guardVerifyBtn").addEventListener("click", () => runGuardVerify(false).catch((e) => toast(e.message)));
+  document.getElementById("guardBaselineBtn").addEventListener("click", () => runGuardVerify(true).catch((e) => toast(e.message)));
   document.getElementById("profileStealthBtn").addEventListener("click", async () => {
     try { await runFlyJson("overlay profile apply stealth"); toast(t("toast_minimal_applied")); await loadOverlay(); }
     catch (e) { toast(e.message); }

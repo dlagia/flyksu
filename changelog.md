@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.7.0
+- Added **Per-App Stealth Inspector** (`flyksu inspect --list | <pkg|pid>` + new WebUI **Inspect** tab): reads a running app's own `/proc/<pid>/mountinfo`, bounded `/proc/<pid>/maps` (ignoring stock ART JIT memfd), `/proc/<pid>/environ` (leak keys only, never dumping secrets), `TracerPid`, and SELinux context with 0–100 score.
+- Added **Custom Props Editor** (`flyksu props custom list|set|del` + WebUI **Props** tab card) to manage `/data/adb/flyksu/props.conf` rules with strict key/value validation.
+- Added **Module Integrity Watcher** (`flyksu guard verify [--update]` + WebUI **Guard** tab controls): pure-Rust FNV-1a streaming digests over `/data/adb/modules/*` scripts & binaries to detect added, modified, or removed files against saved baseline.
+- Full **EN / ID / 中文** translations and updated documentation across all 7 WebUI tabs.
+
 ## v1.6.0
 - Added zero-terminal, zero-`/sdcard` WebUI Backup & Restore workflow: **Copy Backup** (`config export --stdout` to clipboard/textarea), **Import File** (Android system file picker), and **Restore from Text** (inline paste) backed by a pure-Rust RFC 4648 Base64 decoder (`config import --b64`) with strict 2-pass atomic validation.
 - Kept private local backup/restore (`/data/adb/flyksu/backup.conf` `0600`) available in 1 tap alongside EN/ID/ZH translations.

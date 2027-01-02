@@ -7,7 +7,7 @@
 - 零 `/system` 挂载痕迹（启用 `skip_mount`）。
 - 单一精简 16KB 页对齐 Android bionic 可执行文件（仅依赖系统 `libc.so` 与 `libdl.so`）。
 - 私有状态目录 `/data/adb/flyksu` 严格 `0700` 权限，所有配置/状态/日志均 `0600`。
-- 内置 6 标签页 KernelSU WebUI，支持 **EN / ID / 中文** 实时切换。
+- 内置 7 标签页 KernelSU WebUI，支持 **EN / ID / 中文** 实时切换。
 
 ---
 
@@ -22,7 +22,7 @@
 ## 安装、升级与卸载
 
 ### 首次安装
-1. 从 [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest) 下载 `flyksu-v1.6.0-arm64.zip`。
+1. 从 [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest) 下载 `flyksu-v1.7.0-arm64.zip`。
 2. 在 KernelSU Manager 中刷入压缩包。
 3. 重启一次。
 
@@ -58,10 +58,15 @@
 - **SELinux 与文件系统**：确认 SELinux 为 `Enforcing`，检查 `/data/adb`（`0700`），检测残留 `su`/Magisk 路径（兼容 KernelSU 虚拟 `/system/bin/su`），并扫描 `/data/local/tmp` 残留调试工具（`frida*`、`ksud`、`strace` 等）。
 - **属性与环境**：校验核心启动安全属性，识别分区指纹中的 Recovery/调试标记（`twrp`、`eng`、`userdebug`、`test-keys`），检测 USB 调试（`adbd`）与 `LD_PRELOAD` 泄漏。
 
-### 2. 属性一致性 (`flyksu props`)
+### 1b. 单应用隐身视角检测 (`flyksu inspect`)
+- 直接从**正在运行的用户应用自身视角**检测 `/proc/<pid>/mountinfo`、`/proc/<pid>/maps`、`/proc/<pid>/environ`、`TracerPid` 与 SELinux 上下文，真实校验 KSU 卸载、SUSFS 与 Zygisk 隐藏是否生效。
+- 绝不输出应用环境变量敏感值（仅匹配已知 root/注入键名），并自动排除常规 ART JIT memfd。
+
+### 2. 属性一致性与自定义规则 (`flyksu props`)
 - 扫描 `ro.build.fingerprint`、`ro.system.*`、`ro.vendor.*`、`ro.product.*`、`ro.odm.*`、`ro.bootimage.*` 及启动安全属性。
 - 将真实风险项（`twrp`/`eng`/`test-keys`、不安全启动标志、`props.conf` 自定义规则）标记为 **`高` (`HIGH`)**，将原厂跨分区常规差异（如小米 `missi`）标记为 **`提示` (`INFO`)**。
 - **安全同步 (`props sync --apply`)** 仅通过 `resetprop -n` 修复 `HIGH` 项，不破坏原厂系统行为（附加 `--all` 可一并同步 `INFO`）。
+- **自定义规则 (`props custom list|set|del`)**：可在 WebUI **属性** 页或 CLI 直接管理 `/data/adb/flyksu/props.conf`。
 
 ### 3. 安全内核加固 (`flyksu harden`)
 - 支持手动或开机自动（`auto_kernel_harden=true`）应用三项零副作用加固：
@@ -79,6 +84,7 @@
 - **受保护模块 (`protected_modules`)**：救砖白名单（逗号分隔模块 ID，如 `flyksu,rezygisk`），列表中的模块**永远不会被救砖禁用**（`flyksu` 始终自动包含；不确定时保持默认 `flyksu` 即可）。
 - **一键恢复 (`guard recover`)**：恢复所有被救砖禁用的模块。
 - **AVC 增量监控**：单实例 `service.sh` 按周期检测新增 **AVC 增量**（`avc_delta`，兼容环形缓冲区回绕），避免长时间开机累计误报。
+- **模块完整性监控 (`guard verify [--update]`)**：流式计算 `/data/adb/modules/*` 下脚本与二进制的 64 位 FNV-1a 摘要并与 `0600` 基线（`module_integrity.state`）对比，精准识别新增、修改或删除文件。
 
 ### 6. 选择性挂载管理 (`flyksu overlay`)
 - 列出全部 KSU 模块的可挂载分区（`system`、`vendor`、`product`、`system_ext`、`odm`）、文件数量及当前状态（防符号链接死循环）。
@@ -92,14 +98,15 @@
 
 ---
 
-## WebUI 使用说明（6 标签页）
+## WebUI 使用说明（7 标签页）
 
 > **说明：** 右上角 **刷新** 按钮仅用于重新扫描当前页面数据，**不会**重启手机。
 
 | 标签页 | 功能说明 | 常用按钮 |
 | --- | --- | --- |
-| **检测** | 系统状态综合评分（0–100，A–F 级）：SUSFS、`/proc/mounts`、SELinux、虚拟 `su`、`/data/adb`、环境变量、核心安全属性、Recovery/调试指纹泄漏、`adbd`、`/proc/cmdline`、`kptr_restrict`、`dmesg_restrict`、活跃 `tracefs`、`/data/local/tmp`。 | **一键加固**（立即执行安全加固）、**复制 JSON**（复制检测报告）。 |
-| **属性** | 检查跨分区属性（`system`、`vendor`、`product`、`odm`、`bootimage`）与安全标志，明确区分 `高`（真实泄漏）与 `提示`（原厂 OEM 差异）。 | **预览**（重新扫描）、**立即同步**（仅通过 `resetprop -n` 修复 `高` 项并自动刷新列表）。 |
+| **检测** | 系统状态综合评分（0–100，A–F 级）：SUSFS、`/proc/mounts`、SELinux、虚拟 `su`、`/data/adb`、环境变量、核心安全属性、Recovery/调试指纹泄漏、`adbd`、`/proc/cmdline`、`kptr_restrict`、`dmesg_restrict`、活跃 `tracefs`、`/data/local/tmp`、重复 Zygisk。 | **一键加固**、**复制 JSON**。 |
+| **应用检测** | 检测所选运行中用户应用自身的 `/proc/<pid>/mountinfo`、`maps`、`environ`、`TracerPid` 与 SELinux 域（0–100 评分）。 | **检测应用**、**刷新列表**。 |
+| **属性** | 检查跨分区属性（`system`、`vendor`、`product`、`odm`、`bootimage`）、安全标志，并管理 `props.conf` 自定义规则。 | **预览**、**立即同步**、**添加 / 更新规则**、**删除**。 |
 | **监控** | 兼容 4.14 内核的轻量快照：`/proc/self/mountinfo`、`dmesg`/`logcat` 中的 `avc: denied` 汇总，以及可用 `tracefs` 跟踪点。 | **立即快照**（采集当前状态并记录至 `watch.jsonl`）。 |
 | **防护** | 查看开机失败计数、救砖阶段、受保护模块、救砖已禁用列表以及每周期 `增量` / `累计` AVC 与阈值。 | **重置计数**（清零启动与阶段计数）、**恢复模块**（一键恢复被救砖禁用的模块）。 |
 | **挂载** | 扫描所有已安装 KSU 模块的挂载分区、文件数以及活跃模块间的文件重叠冲突。 | **跳过挂载 / 启用挂载**（单模块开关）、**极简配置**（跳过所有覆盖挂载）、**完整配置**（启用所有覆盖挂载）。挂载变更需重启生效。 |
@@ -158,10 +165,15 @@
 
 flyksu status
 flyksu audit
+flyksu inspect --list
+flyksu inspect <包名或PID>
 flyksu props check
 flyksu props sync                     # 预览（仅 HIGH 项）
 flyksu props sync --apply             # 安全同步（仅 HIGH 项）
 flyksu props sync --apply --all       # 同步 HIGH + OEM INFO 差异
+flyksu props custom list
+flyksu props custom set <键> <值>
+flyksu props custom del <键>
 flyksu harden                         # 预览内核加固
 flyksu harden --apply                 # 应用 dmesg_restrict=1、kptr_restrict=2、/data/adb 0700
 flyksu watch --once
@@ -170,6 +182,7 @@ flyksu guard status
 flyksu guard reset
 flyksu guard recover
 flyksu guard avc-check
+flyksu guard verify [--update]
 flyksu overlay list
 flyksu overlay toggle <模块ID> --skip-mount | --mount
 flyksu overlay profile list
@@ -257,7 +270,7 @@ chmod +x build.sh
 ./build.sh
 ```
 
-编译产物位于 `dist/flyksu-v1.6.0-arm64.zip` 与 `dist/flyksu-v1.6.0-arm64.zip.sha256`。
+编译产物位于 `dist/flyksu-v1.7.0-arm64.zip` 与 `dist/flyksu-v1.7.0-arm64.zip.sha256`。
 
 ## 开源协议
 

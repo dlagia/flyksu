@@ -7,7 +7,7 @@ An all-in-one KernelSU module written 100% in **Pure Rust (`std`, zero external 
 - Zero `/system` overlay footprint (`skip_mount` enabled).
 - Single stripped 16KB-page-aligned Android bionic binary (`libc.so` + `libdl.so` only).
 - Private `0700` state directory and `0600` config/state/log files in `/data/adb/flyksu`.
-- Built-in 6-tab KernelSU WebUI with live **EN / ID / 中文** language switcher.
+- Built-in 7-tab KernelSU WebUI with live **EN / ID / 中文** language switcher.
 
 ---
 
@@ -22,7 +22,7 @@ An all-in-one KernelSU module written 100% in **Pure Rust (`std`, zero external 
 ## Installation, Upgrade & Uninstall
 
 ### Fresh Install
-1. Download `flyksu-v1.6.0-arm64.zip` from [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest).
+1. Download `flyksu-v1.7.0-arm64.zip` from [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest).
 2. Flash the zip in KernelSU Manager.
 3. Reboot once.
 
@@ -58,10 +58,15 @@ Evaluates device hygiene with a 0–100 score (Grade A–F) without altering the
 - **SELinux & Filesystem**: confirms SELinux `Enforcing`, checks `/data/adb` (`0700`), detects stray `su`/Magisk paths (context-aware for KernelSU virtual `/system/bin/su`), and scans `/data/local/tmp` for leftover debug tools (`frida*`, `ksud`, `strace`, etc.).
 - **Props & Environment**: verifies core verified-boot flags, catches leaked recovery/debug tags (`twrp`, `eng`, `userdebug`, `test-keys`) in partition fingerprints, checks USB Debugging (`adbd`), and flags `LD_PRELOAD` leaks.
 
-### 2. Property Consistency (`flyksu props`)
+### 1b. Per-App Stealth Inspector (`flyksu inspect`)
+- Inspects a **running user app's own perspective** (`/proc/<pid>/mountinfo`, `/proc/<pid>/maps`, `/proc/<pid>/environ`, `TracerPid`, and SELinux domain) to verify that KSU umount, SUSFS, and Zygisk hiding are truly effective for that app.
+- Never dumps arbitrary app environment values/secrets (checks only known root/injection keys) and ignores standard ART JIT memfd entries.
+
+### 2. Property Consistency & Custom Rules (`flyksu props`)
 - Scans `ro.build.fingerprint`, `ro.system.*`, `ro.vendor.*`, `ro.product.*`, `ro.odm.*`, `ro.bootimage.*`, and verified-boot properties.
 - Classifies real leaks (`twrp`/`eng`/`test-keys`, insecure boot flags, custom `props.conf` rules) as **`HIGH`** and normal OEM cross-partition strings (e.g. Xiaomi `missi`) as **`INFO`**.
 - **Safe Sync (`props sync --apply`)** fixes only `HIGH` items via `resetprop -n` so stock OEM ROM behavior stays intact (`--all` opts into `INFO` diffs).
+- **Custom Rules (`props custom list|set|del`)**: add or remove validated overrides in `/data/adb/flyksu/props.conf` directly from the WebUI **Props** tab or CLI.
 
 ### 3. Safe Kernel Hardening (`flyksu harden`)
 - Applies three low-risk, high-signal hardening settings on demand or at boot (`auto_kernel_harden=true`):
@@ -79,6 +84,7 @@ Evaluates device hygiene with a 0–100 score (Grade A–F) without altering the
 - **Protected Modules**: whitelist of module IDs (comma-separated, e.g. `flyksu,rezygisk`) that Rescue will **never** disable (`flyksu` is always protected; leave default `flyksu` if unsure so Rescue can recover from any bad module).
 - **One-Tap Recovery (`guard recover`)**: re-enables all modules disabled by Rescue.
 - **AVC Delta Monitor**: single-instance background `service.sh` checks **new** AVC denials per interval (`avc_delta`, ring-buffer wrap safe) against `avc_threshold` to avoid uptime false alarms.
+- **Module Integrity Watcher (`guard verify [--update]`)**: computes streaming 64-bit FNV-1a digests of scripts and binaries across `/data/adb/modules/*` against a saved `0600` baseline (`module_integrity.state`) to catch added, modified, or removed files.
 
 ### 6. Selective Overlay Manager (`flyksu overlay`)
 - Lists every KSU module's mountable partitions (`system`, `vendor`, `product`, `system_ext`, `odm`), file count, and active/skipped/disabled status (symlink-loop safe).
@@ -92,14 +98,15 @@ Evaluates device hygiene with a 0–100 score (Grade A–F) without altering the
 
 ---
 
-## WebUI Guide (6 Tabs)
+## WebUI Guide (7 Tabs)
 
 > **Note:** The top-right **Refresh** button re-scans the active tab; it does **not** reboot your device.
 
 | Tab | What it does | Key buttons |
 | --- | --- | --- |
-| **Audit** | Scores system hygiene (0–100, Grade A–F): SUSFS, `/proc/mounts`, SELinux, virtual `su`, `/data/adb`, env, security props, recovery/debug fingerprint leaks, `adbd`, `/proc/cmdline`, `kptr_restrict`, `dmesg_restrict`, active `tracefs`, `/data/local/tmp`. | **Harden** (apply kernel hardening now), **Copy JSON** (copy report). |
-| **Props** | Compares partition properties (`system`, `vendor`, `product`, `odm`, `bootimage`) and security flags. Separates `HIGH` leaks from stock OEM `INFO` diffs. | **Dry-Run** (refresh preview), **Sync Now** (applies `HIGH` items only via `resetprop -n` and auto-reloads). |
+| **Audit** | Scores system hygiene (0–100, Grade A–F): SUSFS, `/proc/mounts`, SELinux, virtual `su`, `/data/adb`, env, security props, recovery/debug fingerprint leaks, `adbd`, `/proc/cmdline`, `kptr_restrict`, `dmesg_restrict`, active `tracefs`, `/data/local/tmp`, duplicate Zygisk. | **Harden**, **Copy JSON**. |
+| **Inspect** | Evaluates a selected running app's own `/proc/<pid>/mountinfo`, `maps`, `environ`, `TracerPid`, and SELinux domain (0–100 score). | **Inspect App**, **Reload Apps**. |
+| **Props** | Compares partition properties (`system`, `vendor`, `product`, `odm`, `bootimage`), security flags, and manages custom `props.conf` rules. | **Dry-Run**, **Sync Now**, **Add / Update Rule**, **Delete**. |
 | **Watch** | Linux 4.14-safe snapshot of `/proc/self/mountinfo`, recent `avc: denied` counts from `dmesg`/`logcat`, and available `tracefs` tracepoints. | **Snapshot** (capture fresh state and append to `watch.jsonl`). |
 | **Guard** | Displays boot failure counter, rescue wave, protected modules, rescue-disabled list, and per-interval `avc_delta` vs threshold. | **Reset Counter** (reset boot/wave counter), **Recover Modules** (re-enable modules disabled by Rescue). |
 | **Overlay** | Scans all installed KSU modules for mountable partitions, file counts, and overlapping file conflicts between active modules. | **Skip Mount / Enable Mount** (per-module toggle), **Minimal Profile** (`skip_mount` all overlays), **Full Profile** (enable all overlays). Reboot required for mount changes. |
@@ -158,10 +165,15 @@ Binary path: `/data/adb/modules/flyksu/bin/flyksu` (run as root via `su -c`).
 
 flyksu status
 flyksu audit
+flyksu inspect --list
+flyksu inspect <package_or_pid>
 flyksu props check
 flyksu props sync                     # Dry-run (HIGH items only)
 flyksu props sync --apply             # Safe apply (HIGH items only)
 flyksu props sync --apply --all       # Apply HIGH + OEM INFO diffs
+flyksu props custom list
+flyksu props custom set <key> <value>
+flyksu props custom del <key>
 flyksu harden                         # Dry-run kernel hardening
 flyksu harden --apply                 # Apply dmesg_restrict=1, kptr_restrict=2, /data/adb 0700
 flyksu watch --once
@@ -170,6 +182,7 @@ flyksu guard status
 flyksu guard reset
 flyksu guard recover
 flyksu guard avc-check
+flyksu guard verify [--update]
 flyksu overlay list
 flyksu overlay toggle <module_id> --skip-mount | --mount
 flyksu overlay profile list
@@ -257,7 +270,7 @@ chmod +x build.sh
 ./build.sh
 ```
 
-Outputs `dist/flyksu-v1.6.0-arm64.zip` and `dist/flyksu-v1.6.0-arm64.zip.sha256`.
+Outputs `dist/flyksu-v1.7.0-arm64.zip` and `dist/flyksu-v1.7.0-arm64.zip.sha256`.
 
 ## License
 

@@ -7,7 +7,7 @@ Modul KernelSU serba-ada yang ditulis 100% dalam **Pure Rust (`std`, tanpa crate
 - Nol jejak overlay ke `/system` (`skip_mount` aktif).
 - 1 binary Android bionic minimalis berpenyelarasan 16KB page-size (hanya link `libc.so` + `libdl.so`).
 - Direktori state privat `0700` dan seluruh berkas config/state/log `0600` di `/data/adb/flyksu`.
-- WebUI KernelSU 6 tab bawaan dengan pilihan bahasa live **EN / ID / 中文**.
+- WebUI KernelSU 7 tab bawaan dengan pilihan bahasa live **EN / ID / 中文**.
 
 ---
 
@@ -22,7 +22,7 @@ Modul KernelSU serba-ada yang ditulis 100% dalam **Pure Rust (`std`, tanpa crate
 ## Instalasi, Update & Hapus Modul
 
 ### Instalasi Baru
-1. Unduh `flyksu-v1.6.0-arm64.zip` dari [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest).
+1. Unduh `flyksu-v1.7.0-arm64.zip` dari [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest).
 2. Flash zip melalui KernelSU Manager.
 3. Reboot 1x.
 
@@ -58,10 +58,15 @@ Menilai kebersihan sistem dengan skor 0–100 (Grade A–F) tanpa mengubah siste
 - **SELinux & Sistem Berkas**: memastikan SELinux `Enforcing`, memeriksa izin `/data/adb` (`0700`), mendeteksi sisa path `su`/Magisk (peka terhadap `/system/bin/su` virtual KernelSU), serta memindai `/data/local/tmp` dari alat debug sisa (`frida*`, `ksud`, `strace`, dll.).
 - **Properti & Environment**: memverifikasi flag verified-boot inti, menangkap tag recovery/debug (`twrp`, `eng`, `userdebug`, `test-keys`) pada fingerprint partisi, mengecek USB Debugging (`adbd`), dan menandai kebocoran `LD_PRELOAD`.
 
-### 2. Konsistensi Properti (`flyksu props`)
+### 1b. Inspeksi Stealth per Aplikasi (`flyksu inspect`)
+- Memeriksa **sudut pandang aplikasi yang sedang berjalan** (`/proc/<pid>/mountinfo`, `/proc/<pid>/maps`, `/proc/<pid>/environ`, `TracerPid`, dan domain SELinux) untuk membuktikan apakah KSU umount, SUSFS, & Zygisk hiding benar-benar efektif di proses app tersebut.
+- Tidak pernah mencetak nilai/rahasia env aplikasi (hanya mengecek nama kunci root/injeksi) dan mengabaikan `memfd` ART JIT standar.
+
+### 2. Konsistensi Properti & Aturan Kustom (`flyksu props`)
 - Memindai `ro.build.fingerprint`, `ro.system.*`, `ro.vendor.*`, `ro.product.*`, `ro.odm.*`, `ro.bootimage.*`, dan properti keamanan boot.
 - Memisahkan leak nyata (`twrp`/`eng`/`test-keys`, flag boot tidak aman, aturan kustom `props.conf`) sebagai **`TINGGI` (`HIGH`)** dari variasi normal bawaan OEM (misal Xiaomi `missi`) sebagai **`INFO`**.
 - **Sinkronisasi Aman (`props sync --apply`)** hanya memperbaiki item `HIGH` lewat `resetprop -n` agar perilaku bawaan ROM tetap utuh (`--all` bila ingin menyamakan `INFO` juga).
+- **Aturan Kustom (`props custom list|set|del`)**: tambah/hapus override tervalidasi di `/data/adb/flyksu/props.conf` langsung dari tab **Properti** WebUI atau CLI.
 
 ### 3. Hardening Kernel Aman (`flyksu harden`)
 - Menerapkan 3 pengaturan keamanan berisiko nol secara manual atau otomatis saat boot (`auto_kernel_harden=true`):
@@ -79,6 +84,7 @@ Menilai kebersihan sistem dengan skor 0–100 (Grade A–F) tanpa mengubah siste
 - **Modul Terlindungi (`protected_modules`)**: daftar pengecualian (whitelist) ID modul dipisah koma (misal `flyksu,rezygisk`) agar **tidak pernah dinonaktifkan** oleh Rescue (`flyksu` selalu masuk otomatis; jika ragu biarkan default `flyksu` agar Rescue bisa mengamankan semua modul bermasalah).
 - **Pemulihan 1-Klik (`guard recover`)**: mengaktifkan kembali seluruh modul yang sempat dinonaktifkan oleh Rescue.
 - **Monitor Delta AVC**: `service.sh` tunggal di latar memeriksa **penambahan AVC baru** per interval (`avc_delta`, aman saat ring-buffer penuh) terhadap `avc_threshold` sehingga tidak false-positive saat uptime lama.
+- **Pemantau Integritas Modul (`guard verify [--update]`)**: menghitung digest streaming FNV-1a 64-bit atas skrip & binary di `/data/adb/modules/*` dibanding baseline `0600` (`module_integrity.state`) untuk mendeteksi berkas baru, berubah, atau terhapus.
 
 ### 6. Manajer Overlay Selektif (`flyksu overlay`)
 - Mendata setiap modul KSU: partisi mount (`system`, `vendor`, `product`, `system_ext`, `odm`), jumlah berkas, dan status aktif/skip/nonaktif (aman dari symlink loop).
@@ -92,14 +98,15 @@ Menilai kebersihan sistem dengan skor 0–100 (Grade A–F) tanpa mengubah siste
 
 ---
 
-## Panduan WebUI (6 Tab)
+## Panduan WebUI (7 Tab)
 
 > **Catatan:** Tombol **Muat Ulang** di pojok kanan atas berfungsi untuk **refresh/memindai ulang data tab aktif**, **bukan** untuk restart/reboot HP.
 
 | Tab | Fungsi | Tombol Utama |
 | --- | --- | --- |
-| **Audit** | Memberi skor kebersihan sistem (0–100, Grade A–F): SUSFS, `/proc/mounts`, SELinux, `su` virtual, `/data/adb`, env, properti keamanan, leak fingerprint recovery/debug, `adbd`, `/proc/cmdline`, `kptr_restrict`, `dmesg_restrict`, `tracefs` aktif, `/data/local/tmp`. | **Hardening** (terapkan hardening kernel sekarang), **Salin JSON** (salin laporan). |
-| **Properti** | Membandingkan properti antar partisi (`system`, `vendor`, `product`, `odm`, `bootimage`) dan flag keamanan. Memisahkan leak `TINGGI` dari variasi normal OEM `INFO`. | **Simulasi** (cek ulang tanpa ubah), **Sinkronkan** (hanya perbaiki item `TINGGI` via `resetprop -n` lalu muat ulang otomatis). |
+| **Audit** | Memberi skor kebersihan sistem (0–100, Grade A–F): SUSFS, `/proc/mounts`, SELinux, `su` virtual, `/data/adb`, env, properti keamanan, leak fingerprint recovery/debug, `adbd`, `/proc/cmdline`, `kptr_restrict`, `dmesg_restrict`, `tracefs` aktif, `/data/local/tmp`, dobel Zygisk. | **Hardening**, **Salin JSON**. |
+| **Inspeksi** | Memeriksa `/proc/<pid>/mountinfo`, `maps`, `environ`, `TracerPid`, dan domain SELinux dari sudut pandang aplikasi berjalan pilihan (skor 0–100). | **Inspeksi App**, **Muat Daftar App**. |
+| **Properti** | Membandingkan properti antar partisi (`system`, `vendor`, `product`, `odm`, `bootimage`), flag keamanan, dan mengelola aturan kustom `props.conf`. | **Simulasi**, **Sinkronkan**, **Tambah / Simpan Aturan**, **Hapus**. |
 | **Pantau** | Snapshot ramah kernel 4.14 untuk `/proc/self/mountinfo`, jumlah `avc: denied` dari `dmesg`/`logcat`, dan daftar tracepoint `tracefs`. | **Ambil Snapshot** (ambil data terbaru dan simpan ke `watch.jsonl`). |
 | **Guard** | Menampilkan hitungan gagal boot, tahap rescue, modul terlindungi, daftar modul yang dinonaktifkan Rescue, serta `delta` + `total` AVC terhadap ambang. | **Reset Counter** (reset hitungan boot/tahap), **Pulihkan Modul** (aktifkan kembali modul yang sempat dinonaktifkan Rescue). |
 | **Overlay** | Memindai semua modul KSU untuk partisi mount, jumlah berkas, dan deteksi konflik berkas yang saling timpa antar modul aktif. | **Lewati Mount / Aktifkan Mount** (toggle per modul), **Profil Minimal** (`skip_mount` semua overlay), **Profil Penuh** (aktifkan semua overlay). Perubahan mount berlaku setelah reboot. |
@@ -158,10 +165,15 @@ Lokasi binary: `/data/adb/modules/flyksu/bin/flyksu` (jalankan sebagai root lewa
 
 flyksu status
 flyksu audit
+flyksu inspect --list
+flyksu inspect <paket_atau_pid>
 flyksu props check
 flyksu props sync                     # Simulasi (hanya item HIGH)
 flyksu props sync --apply             # Sinkron aman (hanya item HIGH)
 flyksu props sync --apply --all       # Sinkron HIGH + perbedaan OEM INFO
+flyksu props custom list
+flyksu props custom set <kunci> <nilai>
+flyksu props custom del <kunci>
 flyksu harden                         # Simulasi hardening kernel
 flyksu harden --apply                 # Terapkan dmesg_restrict=1, kptr_restrict=2, /data/adb 0700
 flyksu watch --once
@@ -170,6 +182,7 @@ flyksu guard status
 flyksu guard reset
 flyksu guard recover
 flyksu guard avc-check
+flyksu guard verify [--update]
 flyksu overlay list
 flyksu overlay toggle <id_modul> --skip-mount | --mount
 flyksu overlay profile list
@@ -257,7 +270,7 @@ chmod +x build.sh
 ./build.sh
 ```
 
-Menghasilkan `dist/flyksu-v1.6.0-arm64.zip` dan `dist/flyksu-v1.6.0-arm64.zip.sha256`.
+Menghasilkan `dist/flyksu-v1.7.0-arm64.zip` dan `dist/flyksu-v1.7.0-arm64.zip.sha256`.
 
 ## Lisensi
 

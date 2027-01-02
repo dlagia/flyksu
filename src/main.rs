@@ -2,6 +2,7 @@ mod audit;
 mod config;
 mod guard;
 mod harden;
+mod inspect;
 mod json;
 mod overlay;
 mod props;
@@ -35,13 +36,15 @@ GLOBAL OPTIONS:
 
 COMMANDS:
   status                  Quick combined summary (audit score + guard + overlay + props)
-  audit                   Scan mounts, SELinux, fs traces, env, props, kernel cmdline
+  audit                   Scan mounts, SELinux, fs traces, env, props, kernel cmdline/bootconfig
+  inspect <--list|pkg|pid> Inspect a running app's own mountinfo, maps, env, TracerPid & SELinux context
   props check             Check cross-partition fingerprint/model/security prop consistency
   props sync [--apply]    Preview or apply HIGH-priority props via resetprop -n (--all for OEM diffs)
+  props custom <subcmd>   Manage custom props.conf rules: list | set <key> <value> | del <key>
   watch [opts]            Snapshot or monitor mounts, AVC denials, and 4.14 tracefs
                           Opts: --once | --duration <sec> --interval <sec> --pid <pid> --enable-tracefs
-  guard <subcmd>          Bootloop & AVC denial protection
-                          Subcmds: status | boot-start | boot-ok | avc-check | reset | recover
+  guard <subcmd>          Bootloop, AVC delta & module integrity protection
+                          Subcmds: status | boot-start | boot-ok | avc-check | reset | recover | verify [--update]
   overlay <subcmd>        Selective per-module mount & conflict manager
                           Subcmds: list | plan | toggle <id> --skip-mount|--mount | profile <list|save|apply> [name]
   config <subcmd>         Manage settings: get | set <k> <v> | export [--stdout|--out p] | import [--in p|--b64 s]
@@ -165,6 +168,7 @@ fn run() -> Result<(), String> {
     match cmd {
         "status" => handle_status(&cfg),
         "audit" => audit::handle_audit(&cfg),
+        "inspect" => inspect::handle_inspect(&cfg, rest),
         "props" => props::handle_props(&cfg, rest),
         "watch" => watch::handle_watch(&cfg, rest),
         "guard" => guard::handle_guard(&cfg, rest),

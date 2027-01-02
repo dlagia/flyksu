@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
+use std::fs::{self, File};
+use std::io::{BufReader, Read};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
@@ -136,6 +137,123 @@ impl GuardState {
         map.insert("last_avc_delta".into(), self.last_avc_delta.to_string());
         map.insert("last_rescue_at".into(), self.last_rescue_at.to_string());
         write_kv_file(&state_dir.join("guard.state"), &map)
+    }
+}
+
+/// Streaming 64-bit FNV-1a file digest (`<size>:<16-hex>`) for zero-crate module integrity checks.
+fn hash_file_fnv1a(path: &Path) -> Option<String> {
+    let f = File::open(path).ok()?;
+    let mut reader = BufReader::new(f);
+    let mut hash: u64 = 0xcbf29ce484222325;
+    let mut total: u64 = 0;
+    let mut buf = [0u8; 8192];
+    loop {
+        let n = reader.read(&mut buf).ok()?;
+        if n == 0 {
+            break;
+        }
+        total = total.saturating_add(n as u64);
+        for &b in &buf[..n] {
+            hash ^= b as u64;
+            hash = hash.wrapping_mul(0x100000001b3);
+        }
+    }
+    Some(format!("{total}:{hash:016x}"))
+}
+
+/// Snapshot digests of key scripts/manifests/binaries across all KSU modules (symlink-safe).
+pub fn snapshot_module_integrity(modules_dir: &Path) -> BTreeMap<String, String> {
+    const WATCHED_FILES: &[&str] = &[
+        "module.prop",
+        "post-fs-data.sh",
+        "service.sh",
+        "boot-completed.sh",
+        "action.sh",
+        "customize.sh",
+        "uninstall.sh",
+        "sepolicy.rule",
+    ];
+    let mut map = BTreeMap::new();
+    let Ok(entries) = fs::read_dir(modules_dir) else {
+        return map;
+    };
+    for entry in entries.flatten() {
+        let Ok(ft) = entry.file_type() else {
+            continue;
+        };
+        if !ft.is_dir() {
+            continue;
+        }
+        let Some(mod_id) = entry.file_name().to_str().map(ToOwned::to_owned) else {
+            continue;
+        };
+        if !is_valid_module_id(&mod_id) {
+            continue;
+        }
+        let mod_path = entry.path();
+        for rel in WATCHED_FILES {
+            let p = mod_path.join(rel);
+            if let Ok(meta) = fs::symlink_metadata(&p) {
+                if meta.file_type().is_file() {
+                    if let Some(digest) = hash_file_fnv1a(&p) {
+                        map.insert(format!("{mod_id}/{rel}"), digest);
+                    }
+                }
+            }
+        }
+        let bin_dir = mod_path.join("bin");
+        if let Ok(bin_entries) = fs::read_dir(&bin_dir) {
+            for be in bin_entries.flatten() {
+                let Ok(bft) = be.file_type() else {
+                    continue;
+                };
+                if !bft.is_file() {
+                    continue;
+                }
+                let Some(bname) = be.file_name().to_str().map(ToOwned::to_owned) else {
+                    continue;
+                };
+                if is_valid_module_id(&bname) {
+                    if let Some(digest) = hash_file_fnv1a(&be.path()) {
+                        map.insert(format!("{mod_id}/bin/{bname}"), digest);
+                    }
+                }
+            }
+        }
+    }
+    map
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IntegrityDiff {
+    pub added: Vec<String>,
+    pub removed: Vec<String>,
+    pub modified: Vec<String>,
+}
+
+pub fn diff_module_integrity(
+    baseline: &BTreeMap<String, String>,
+    current: &BTreeMap<String, String>,
+) -> IntegrityDiff {
+    let mut added = Vec::new();
+    let mut removed = Vec::new();
+    let mut modified = Vec::new();
+    for (k, v) in current {
+        match baseline.get(k) {
+            None => added.push(k.clone()),
+            Some(old) if old != v => modified.push(k.clone()),
+            _ => {}
+        }
+    }
+    for k in baseline.keys() {
+        if !current.contains_key(k) {
+            removed.push(k.clone());
+        }
+    }
+    IntegrityDiff {
+        added,
+        removed,
+        modified,
     }
 }
 
@@ -351,9 +469,14 @@ pub fn handle_guard(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String> 
             state.consecutive_rescues = 0;
             state.last_good_boot = now_unix();
             let snap = snapshot_enabled_modules(&cfg.modules_dir);
+            let integrity_path = cfg.state_dir.join("module_integrity.state");
             if !cfg.dry_run {
                 state.save(&cfg.state_dir)?;
                 write_kv_file(&cfg.state_dir.join("last_good_modules.state"), &snap)?;
+                if !integrity_path.exists() {
+                    let integ = snapshot_module_integrity(&cfg.modules_dir);
+                    let _ = write_kv_file(&integrity_path, &integ);
+                }
             }
             if cfg.json {
                 let out = JsonVal::obj()
@@ -525,8 +648,77 @@ pub fn handle_guard(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String> 
             }
             Ok(())
         }
+        "verify" => {
+            let update_flag = args.iter().any(|a| a == "--update");
+            let baseline_path = cfg.state_dir.join("module_integrity.state");
+            let current = snapshot_module_integrity(&cfg.modules_dir);
+            let has_baseline = baseline_path.exists();
+
+            if update_flag || !has_baseline {
+                if !cfg.dry_run {
+                    write_kv_file(&baseline_path, &current)?;
+                }
+                if cfg.json {
+                    let out = JsonVal::obj()
+                        .str("action", "verify-update")
+                        .bool("baseline_initialized", true)
+                        .uint("tracked_files", current.len() as u64)
+                        .field("added", JsonArr::from_strings(&[]))
+                        .field("modified", JsonArr::from_strings(&[]))
+                        .field("removed", JsonArr::from_strings(&[]))
+                        .bool("clean", true)
+                        .build();
+                    println!("{}", out.to_json_string());
+                } else {
+                    println!(
+                        "FlyKSU Guard Verify | Baseline saved ({} watched module files).",
+                        current.len()
+                    );
+                }
+                return Ok(());
+            }
+
+            let baseline = parse_kv_file(&baseline_path);
+            let diff = diff_module_integrity(&baseline, &current);
+            let clean = diff.added.is_empty() && diff.modified.is_empty() && diff.removed.is_empty();
+
+            if cfg.json {
+                let out = JsonVal::obj()
+                    .str("action", "verify")
+                    .bool("baseline_initialized", true)
+                    .uint("tracked_files", current.len() as u64)
+                    .field("added", JsonArr::from_strings(&diff.added))
+                    .field("modified", JsonArr::from_strings(&diff.modified))
+                    .field("removed", JsonArr::from_strings(&diff.removed))
+                    .bool("clean", clean)
+                    .build();
+                println!("{}", out.to_json_string());
+            } else if clean {
+                println!(
+                    "FlyKSU Guard Verify | CLEAN ({} watched module files unchanged).",
+                    current.len()
+                );
+            } else {
+                println!(
+                    "FlyKSU Guard Verify | CHANGES DETECTED (+{} added, ~{} modified, -{} removed):",
+                    diff.added.len(),
+                    diff.modified.len(),
+                    diff.removed.len()
+                );
+                for x in &diff.added {
+                    println!("  [ADD] {x}");
+                }
+                for x in &diff.modified {
+                    println!("  [MOD] {x}");
+                }
+                for x in &diff.removed {
+                    println!("  [DEL] {x}");
+                }
+            }
+            Ok(())
+        }
         other => Err(format!(
-            "unknown guard subcommand '{other}' (expected: status | boot-start | boot-ok | avc-check | reset | recover)"
+            "unknown guard subcommand '{other}' (expected: status | boot-start | boot-ok | avc-check | reset | recover | verify [--update])"
         )),
     }
 }
@@ -585,5 +777,30 @@ mod tests {
         assert_eq!(compute_avc_delta(10, 15), 5);
         assert_eq!(compute_avc_delta(15, 15), 0);
         assert_eq!(compute_avc_delta(50, 4), 4);
+    }
+
+    #[test]
+    fn detects_added_removed_and_modified_module_scripts() {
+        let tmp = std::env::temp_dir().join(format!("flyksu_integ_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(tmp.join("mod_a")).unwrap();
+        fs::write(tmp.join("mod_a/service.sh"), b"echo v1\n").unwrap();
+        fs::write(tmp.join("mod_a/module.prop"), b"id=mod_a\n").unwrap();
+
+        let base = snapshot_module_integrity(&tmp);
+        assert_eq!(base.len(), 2);
+
+        fs::write(tmp.join("mod_a/service.sh"), b"echo v2_tampered\n").unwrap();
+        fs::create_dir_all(tmp.join("mod_b")).unwrap();
+        fs::write(tmp.join("mod_b/post-fs-data.sh"), b"echo new\n").unwrap();
+        fs::remove_file(tmp.join("mod_a/module.prop")).unwrap();
+
+        let curr = snapshot_module_integrity(&tmp);
+        let diff = diff_module_integrity(&base, &curr);
+        assert_eq!(diff.modified, vec!["mod_a/service.sh"]);
+        assert_eq!(diff.added, vec!["mod_b/post-fs-data.sh"]);
+        assert_eq!(diff.removed, vec!["mod_a/module.prop"]);
+
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

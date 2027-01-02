@@ -24,6 +24,7 @@
 
   <nav class="tabs" role="tablist">
     <button class="tab active" data-tab="audit" data-i18n="tab_audit">Audit</button>
+    <button class="tab" data-tab="inspect" data-i18n="tab_inspect">Inspect</button>
     <button class="tab" data-tab="props" data-i18n="tab_props">Props</button>
     <button class="tab" data-tab="watch" data-i18n="tab_watch">Watch</button>
     <button class="tab" data-tab="guard" data-i18n="tab_guard">Guard</button>
@@ -49,6 +50,37 @@
       <div id="auditList" class="stack"></div>
     </section>
 
+    <section id="panel-inspect" class="panel">
+      <div class="card section-card">
+        <div class="title" data-i18n="inspect_title">Per-App Stealth Inspector</div>
+        <div id="inspectMeta" class="muted" data-i18n="inspect_hint">Select a running app to inspect its own mounts, maps, env, TracerPid, and SELinux domain.</div>
+        <div class="form-grid">
+          <label class="field full">
+            <span data-i18n="inspect_select_label">Running App</span>
+            <select id="inspectAppSelect"></select>
+          </label>
+          <label class="field full">
+            <span data-i18n="inspect_manual_label">Or Package / PID</span>
+            <input id="inspectTargetInput" type="text" data-i18n-placeholder="inspect_placeholder" placeholder="e.g. com.android.chrome or PID">
+          </label>
+        </div>
+        <div class="action-row">
+          <button id="inspectRunBtn" class="btn primary" data-i18n="inspect_run">Inspect App</button>
+          <button id="inspectReloadAppsBtn" class="btn" data-i18n="inspect_reload">Reload Apps</button>
+        </div>
+      </div>
+      <div id="inspectScoreCard" class="card score-card hidden">
+        <div class="score-top">
+          <div>
+            <div id="inspectPkgLabel" class="muted">--</div>
+            <div id="inspectScore" class="score-num">--</div>
+          </div>
+          <div id="inspectGrade" class="grade-badge">-</div>
+        </div>
+      </div>
+      <div id="inspectList" class="stack"></div>
+    </section>
+
     <section id="panel-props" class="panel">
       <div class="card section-card">
         <div class="title" data-i18n="props_title">Property Consistency</div>
@@ -57,6 +89,23 @@
           <button id="propsPreviewBtn" class="btn" data-i18n="dry_run">Dry-Run</button>
           <button id="propsSyncBtn" class="btn warn" data-i18n="sync_now">Sync Now</button>
         </div>
+      </div>
+      <div class="card">
+        <div class="title" data-i18n="custom_props_title">Custom Rules (props.conf)</div>
+        <div class="form-grid">
+          <label class="field">
+            <span data-i18n="custom_prop_key">Property Key</span>
+            <input id="customPropKey" type="text" placeholder="ro.boot.verifiedbootstate">
+          </label>
+          <label class="field">
+            <span data-i18n="custom_prop_val">Value</span>
+            <input id="customPropVal" type="text" placeholder="green">
+          </label>
+        </div>
+        <div class="action-row">
+          <button id="addCustomPropBtn" class="btn primary" data-i18n="add_rule">Add / Update Rule</button>
+        </div>
+        <div id="customPropsList" class="stack" style="margin-top:10px"></div>
       </div>
       <div id="propsList" class="stack"></div>
     </section>
@@ -82,6 +131,15 @@
         </div>
       </div>
       <div id="guardDetails" class="stack"></div>
+      <div class="card section-card" style="margin-top:10px">
+        <div class="title" data-i18n="integrity_title">Module Integrity Watcher</div>
+        <div id="integrityMeta" class="muted" data-i18n="integrity_hint">Verify scripts and binaries in /data/adb/modules against saved baseline.</div>
+        <div class="action-row">
+          <button id="guardVerifyBtn" class="btn primary" data-i18n="verify_modules">Verify Modules</button>
+          <button id="guardBaselineBtn" class="btn" data-i18n="update_baseline">Update Baseline</button>
+        </div>
+        <div id="integrityList" class="stack" style="margin-top:10px"></div>
+      </div>
     </section>
 
     <section id="panel-overlay" class="panel">

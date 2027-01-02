@@ -1,7 +1,10 @@
 use std::collections::BTreeMap;
 
 use crate::json::{JsonArr, JsonVal};
-use crate::sys::{find_resetprop, load_all_props, parse_kv_file, run_cmd, RuntimeConfig};
+use crate::sys::{
+    find_resetprop, is_safe_kv_value, load_all_props, parse_kv_file, run_cmd, write_kv_file,
+    RuntimeConfig,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PropMismatch {
@@ -306,12 +309,114 @@ impl PropsReport {
     }
 }
 
+pub fn is_valid_prop_key(k: &str) -> bool {
+    !k.is_empty()
+        && k.len() <= 96
+        && k.as_bytes()
+            .first()
+            .map(|b| b.is_ascii_alphabetic())
+            .unwrap_or(false)
+        && k.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+}
+
 pub fn handle_props(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String> {
     let sub = args.first().map(String::as_str).unwrap_or("check");
+    let overrides_path = cfg.state_dir.join("props.conf");
+
+    if sub == "custom" {
+        let action = args.get(1).map(String::as_str).unwrap_or("list");
+        let mut kv = parse_kv_file(&overrides_path);
+        match action {
+            "list" => {
+                if cfg.json {
+                    let mut arr = JsonArr::new();
+                    for (k, v) in &kv {
+                        arr.push(JsonVal::obj().str("key", k).str("value", v).build());
+                    }
+                    let out = JsonVal::obj()
+                        .uint("count", kv.len() as u64)
+                        .field("rules", arr.build())
+                        .build();
+                    println!("{}", out.to_json_string());
+                } else if kv.is_empty() {
+                    println!("No custom rules in {}", overrides_path.display());
+                } else {
+                    println!("Custom Props Rules ({}):", kv.len());
+                    for (k, v) in &kv {
+                        println!("  {k}={v}");
+                    }
+                }
+                return Ok(());
+            }
+            "set" => {
+                let key = args
+                    .get(2)
+                    .ok_or("usage: flyksu props custom set <key> <value>")?
+                    .trim();
+                let val = args
+                    .get(3)
+                    .ok_or("usage: flyksu props custom set <key> <value>")?
+                    .trim();
+                if !is_valid_prop_key(key) {
+                    return Err(format!("invalid property key '{key}'"));
+                }
+                if val.len() > 256 || !is_safe_kv_value(val) {
+                    return Err("invalid property value (max 256 chars, no control chars)".into());
+                }
+                kv.insert(key.to_string(), val.to_string());
+                if !cfg.dry_run {
+                    write_kv_file(&overrides_path, &kv)?;
+                }
+                if cfg.json {
+                    let out = JsonVal::obj()
+                        .str("action", "custom-set")
+                        .str("key", key)
+                        .str("value", val)
+                        .bool("dry_run", cfg.dry_run)
+                        .build();
+                    println!("{}", out.to_json_string());
+                } else {
+                    println!("Saved custom prop rule: {key}={val}");
+                }
+                return Ok(());
+            }
+            "del" => {
+                let key = args
+                    .get(2)
+                    .ok_or("usage: flyksu props custom del <key>")?
+                    .trim();
+                if !is_valid_prop_key(key) {
+                    return Err(format!("invalid property key '{key}'"));
+                }
+                let removed = kv.remove(key).is_some();
+                if removed && !cfg.dry_run {
+                    write_kv_file(&overrides_path, &kv)?;
+                }
+                if cfg.json {
+                    let out = JsonVal::obj()
+                        .str("action", "custom-del")
+                        .str("key", key)
+                        .bool("removed", removed)
+                        .bool("dry_run", cfg.dry_run)
+                        .build();
+                    println!("{}", out.to_json_string());
+                } else {
+                    println!("Custom prop rule '{key}' removed={removed}");
+                }
+                return Ok(());
+            }
+            other => {
+                return Err(format!(
+                    "unknown props custom action '{other}' (expected: list | set <key> <value> | del <key>)"
+                ));
+            }
+        }
+    }
+
     let apply_flag = args.iter().any(|a| a == "--apply") && !cfg.dry_run;
     let include_all = args.iter().any(|a| a == "--all");
 
-    let overrides_path = cfg.state_dir.join("props.conf");
     let overrides = parse_kv_file(&overrides_path);
     let props = load_all_props();
     let mismatches = analyze_props(&props, &overrides);
@@ -405,7 +510,7 @@ pub fn handle_props(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String> 
             Ok(())
         }
         other => Err(format!(
-            "unknown props subcommand '{other}' (expected: check | sync [--apply] [--all])"
+            "unknown props subcommand '{other}' (expected: check | sync [--apply] [--all] | custom <list|set|del>)"
         )),
     }
 }
@@ -458,5 +563,15 @@ mod tests {
         assert_eq!(m.len(), 1);
         assert_eq!(m[0].key, "ro.custom.test");
         assert_eq!(m[0].severity, "HIGH");
+    }
+
+    #[test]
+    fn validates_custom_prop_keys() {
+        assert!(is_valid_prop_key("ro.boot.verifiedbootstate"));
+        assert!(is_valid_prop_key("persist.sys.custom_1-a"));
+        assert!(!is_valid_prop_key(""));
+        assert!(!is_valid_prop_key("1bad.key"));
+        assert!(!is_valid_prop_key("ro.bad key"));
+        assert!(!is_valid_prop_key("ro.bad/key"));
     }
 }
