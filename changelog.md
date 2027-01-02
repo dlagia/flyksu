@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.5.0
+- Added passive duplicate Zygisk implementation conflict check in `audit` (`zygisk_single` / `zygisk_conflict`) to warn when >1 Zygisk implementation (`rezygisk`, `zygisksu`, `zygisk_next`, `neozygisk`) is active simultaneously.
+- Added validated config backup & restore (`flyksu config export [--out <path>]` and `flyksu config import [--in <path>]`) plus 1-tap **Backup Config** / **Restore Config** buttons in WebUI Settings (`/sdcard/Download/flyksu-backup.conf`) with full EN/ID/ZH translations.
+
 ## v1.4.1
 - Redesigned mobile portrait WebUI layout to prevent awkward badge/button wrapping across EN/ID/ZH: non-wrapping `.card-head` pins severity badges to top-right, two-row `.score-card` separates Score/Grade from full-width action buttons, topbar keeps actions on a single line with ellipsis subtitle, and added color-coded Grade badges (`A`–`F`) plus inset detail boxes.
 

@@ -22,7 +22,7 @@ Modul KernelSU serba-ada yang ditulis 100% dalam **Pure Rust (`std`, tanpa crate
 ## Instalasi, Update & Hapus Modul
 
 ### Instalasi Baru
-1. Unduh `flyksu-v1.4.1-arm64.zip` dari [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest).
+1. Unduh `flyksu-v1.5.0-arm64.zip` dari [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest).
 2. Flash zip melalui KernelSU Manager.
 3. Reboot 1x.
 
@@ -54,7 +54,7 @@ Modul KernelSU serba-ada yang ditulis 100% dalam **Pure Rust (`std`, tanpa crate
 ### 1. Audit (`flyksu audit`)
 Menilai kebersihan sistem dengan skor 0–100 (Grade A–F) tanpa mengubah sistem:
 - **Kernel & Boot**: mendeteksi `SUSFS`, memeriksa `/proc/cmdline` dan `/proc/bootconfig` (peka izin `0440`/`0400`), `kernel.kptr_restrict`, `kernel.dmesg_restrict`, serta `tracefs` aktif (`tracing_on=1`).
-- **Mount**: memeriksa `/proc/mounts` untuk overlay root/modul/writable sambil mengabaikan partisi stok read-only bawaan OEM/GKI (`mi_ext`, `pangu`, `my_*`, `*_dlkm`, `apex`).
+- **Mount**: memeriksa `/proc/mounts` untuk overlay root/modul/writable sambil mengabaikan partisi stok read-only bawaan OEM/GKI (`mi_ext`, `pangu`, `my_*`, `*_dlkm`, `apex`), serta mendeteksi konflik implementasi Zygisk ganda (`rezygisk`, `zygisksu`, `zygisk_next`, `neozygisk`).
 - **SELinux & Sistem Berkas**: memastikan SELinux `Enforcing`, memeriksa izin `/data/adb` (`0700`), mendeteksi sisa path `su`/Magisk (peka terhadap `/system/bin/su` virtual KernelSU), serta memindai `/data/local/tmp` dari alat debug sisa (`frida*`, `ksud`, `strace`, dll.).
 - **Properti & Environment**: memverifikasi flag verified-boot inti, menangkap tag recovery/debug (`twrp`, `eng`, `userdebug`, `test-keys`) pada fingerprint partisi, mengecek USB Debugging (`adbd`), dan menandai kebocoran `LD_PRELOAD`.
 
@@ -87,6 +87,7 @@ Menilai kebersihan sistem dengan skor 0–100 (Grade A–F) tanpa mengubah siste
 
 ### 7. Konfigurasi & Log (`flyksu config` / `flyksu logs`)
 - Validasi allowlist + rentang nilai ketat untuk `flyksu.conf` dan `guard.conf` dengan penulisan atomik `0600`.
+- Backup & pulihkan konfigurasi tervalidasi (`config export` / `config import`, plus tombol 1-klik **Backup Config** / **Pulihkan Config** di WebUI Pengaturan memakai `/sdcard/Download/flyksu-backup.conf`).
 - Pembaca log ekor terbatas untuk `guard.log` dan `watch.jsonl` (maks 200 baris per permintaan).
 
 ---
@@ -163,6 +164,8 @@ flyksu overlay profile save <nama>
 flyksu overlay profile apply <stealth|full|nama>
 flyksu config get
 flyksu config set <kunci> <nilai>
+flyksu config export [--out /sdcard/Download/flyksu-backup.conf]
+flyksu config import [--in /sdcard/Download/flyksu-backup.conf]
 flyksu logs --source guard|watch --tail 50
 ```
 
@@ -241,7 +244,7 @@ chmod +x build.sh
 ./build.sh
 ```
 
-Menghasilkan `dist/flyksu-v1.4.1-arm64.zip` dan `dist/flyksu-v1.4.1-arm64.zip.sha256`.
+Menghasilkan `dist/flyksu-v1.5.0-arm64.zip` dan `dist/flyksu-v1.5.0-arm64.zip.sha256`.
 
 ## Lisensi
 

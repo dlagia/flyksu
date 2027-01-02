@@ -22,7 +22,7 @@
 ## 安装、升级与卸载
 
 ### 首次安装
-1. 从 [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest) 下载 `flyksu-v1.4.1-arm64.zip`。
+1. 从 [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest) 下载 `flyksu-v1.5.0-arm64.zip`。
 2. 在 KernelSU Manager 中刷入压缩包。
 3. 重启一次。
 
@@ -54,7 +54,7 @@
 ### 1. 系统检测 (`flyksu audit`)
 只读方式全面评估系统状态并输出 0–100 评分（A–F 级）：
 - **内核与启动**：检测 `SUSFS`、检查 `/proc/cmdline` 与 `/proc/bootconfig`（区分 `0440`/`0400` 权限）、`kernel.kptr_restrict`、`kernel.dmesg_restrict` 及活跃 `tracefs`（`tracing_on=1`）。
-- **挂载表**：检查 `/proc/mounts` 中的 root/模块/可写覆盖挂载，同时自动排除原厂只读 OEM/GKI 分区（`mi_ext`、`pangu`、`my_*`、`*_dlkm`、`apex`）。
+- **挂载表**：检查 `/proc/mounts` 中的 root/模块/可写覆盖挂载，同时自动排除原厂只读 OEM/GKI 分区（`mi_ext`、`pangu`、`my_*`、`*_dlkm`、`apex`），并检测是否同时启用多个 Zygisk 实现（`rezygisk`、`zygisksu`、`zygisk_next`、`neozygisk`）。
 - **SELinux 与文件系统**：确认 SELinux 为 `Enforcing`，检查 `/data/adb`（`0700`），检测残留 `su`/Magisk 路径（兼容 KernelSU 虚拟 `/system/bin/su`），并扫描 `/data/local/tmp` 残留调试工具（`frida*`、`ksud`、`strace` 等）。
 - **属性与环境**：校验核心启动安全属性，识别分区指纹中的 Recovery/调试标记（`twrp`、`eng`、`userdebug`、`test-keys`），检测 USB 调试（`adbd`）与 `LD_PRELOAD` 泄漏。
 
@@ -87,6 +87,7 @@
 
 ### 7. 配置与日志 (`flyksu config` / `flyksu logs`)
 - 对 `flyksu.conf` 与 `guard.conf` 进行严格白名单和范围校验，以 `0600` 权限原子写入。
+- 支持校验备份与恢复（`config export` / `config import`，以及 WebUI 设置页一键 **备份配置** / **恢复配置**，路径 `/sdcard/Download/flyksu-backup.conf`）。
 - 有界读取 `guard.log` 与 `watch.jsonl` 末尾日志（单次最多 200 行）。
 
 ---
@@ -163,6 +164,8 @@ flyksu overlay profile save <配置名>
 flyksu overlay profile apply <stealth|full|配置名>
 flyksu config get
 flyksu config set <键> <值>
+flyksu config export [--out /sdcard/Download/flyksu-backup.conf]
+flyksu config import [--in /sdcard/Download/flyksu-backup.conf]
 flyksu logs --source guard|watch --tail 50
 ```
 
@@ -241,7 +244,7 @@ chmod +x build.sh
 ./build.sh
 ```
 
-编译产物位于 `dist/flyksu-v1.4.1-arm64.zip` 与 `dist/flyksu-v1.4.1-arm64.zip.sha256`。
+编译产物位于 `dist/flyksu-v1.5.0-arm64.zip` 与 `dist/flyksu-v1.5.0-arm64.zip.sha256`。
 
 ## 开源协议
 

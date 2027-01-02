@@ -44,14 +44,14 @@ COMMANDS:
                           Subcmds: status | boot-start | boot-ok | avc-check | reset | recover
   overlay <subcmd>        Selective per-module mount & conflict manager
                           Subcmds: list | plan | toggle <id> --skip-mount|--mount | profile <list|save|apply> [name]
-  config <get|set>        Read or update validated FlyKSU settings (flyksu.conf / guard.conf)
+  config <subcmd>         Manage FlyKSU settings: get | set <k> <v> | export [--out p] | import [--in p]
   harden [--apply]        Check or apply safe kernel hardening (dmesg_restrict, kptr_restrict, /data/adb 0700)
   logs [opts]             Read bounded recent log entries (--source guard|watch --tail N)"
     );
 }
 
 fn handle_status(cfg: &RuntimeConfig) -> Result<(), String> {
-    let audit_rep = audit::run_audit();
+    let audit_rep = audit::run_audit(&cfg.modules_dir);
     let prop_map = sys::load_all_props();
     let overrides = sys::parse_kv_file(&cfg.state_dir.join("props.conf"));
     let mismatches = props::analyze_props(&prop_map, &overrides);

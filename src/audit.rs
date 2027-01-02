@@ -329,7 +329,36 @@ pub fn detect_susfs(kernel: &str) -> Option<String> {
     None
 }
 
-pub fn run_audit() -> AuditReport {
+pub fn detect_zygisk_implementations(modules_dir: &Path) -> Vec<String> {
+    const ZYGISK_IMPLS: &[&str] = &["rezygisk", "zygisksu", "zygisk_next", "neozygisk"];
+    let mut active = Vec::new();
+    let Ok(entries) = fs::read_dir(modules_dir) else {
+        return active;
+    };
+    for entry in entries.flatten() {
+        let Ok(ft) = entry.file_type() else {
+            continue;
+        };
+        if !ft.is_dir() {
+            continue;
+        }
+        let path = entry.path();
+        if path.join("disable").exists() || path.join("remove").exists() {
+            continue;
+        }
+        let Some(id) = entry.file_name().to_str().map(ToOwned::to_owned) else {
+            continue;
+        };
+        let lower = id.to_ascii_lowercase();
+        if ZYGISK_IMPLS.iter().any(|z| lower == *z) {
+            active.push(id);
+        }
+    }
+    active.sort();
+    active
+}
+
+pub fn run_audit(modules_dir: &Path) -> AuditReport {
     let mut findings = Vec::new();
     let kernel = read_trimmed("/proc/sys/kernel/osrelease")
         .or_else(|| {
@@ -773,11 +802,33 @@ pub fn run_audit() -> AuditReport {
         }
     }
 
+    // 9. Duplicate Zygisk implementation conflict check (passive)
+    let zygisks = detect_zygisk_implementations(modules_dir);
+    if zygisks.len() == 1 {
+        findings.push(Finding {
+            id: "zygisk_single".into(),
+            category: "mounts".into(),
+            severity: Severity::Pass,
+            title: "Single Zygisk implementation active".into(),
+            detail: format!("active={}", zygisks[0]),
+            hint: "Keep only one Zygisk implementation enabled and restrict LSPosed scope.".into(),
+        });
+    } else if zygisks.len() > 1 {
+        findings.push(Finding {
+            id: "zygisk_conflict".into(),
+            category: "mounts".into(),
+            severity: Severity::High,
+            title: format!("{} Zygisk implementations active simultaneously", zygisks.len()),
+            detail: zygisks.join(", "),
+            hint: "Disable duplicate Zygisk modules so only one implementation runs at a time.".into(),
+        });
+    }
+
     AuditReport::from_findings(kernel, findings)
 }
 
 pub fn handle_audit(cfg: &RuntimeConfig) -> Result<(), String> {
-    let report = run_audit();
+    let report = run_audit(&cfg.modules_dir);
     if cfg.json {
         println!("{}", report.to_json().to_json_string());
         return Ok(());
@@ -890,5 +941,25 @@ androidboot.vbmeta.device_state = \"locked\"\n";
                 "androidboot.flash.locked=0"
             ]
         );
+    }
+
+    #[test]
+    fn detects_single_vs_duplicate_zygisk_implementations() {
+        let tmp = std::env::temp_dir().join(format!("flyksu_zyg_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(tmp.join("rezygisk")).unwrap();
+        fs::create_dir_all(tmp.join("zygisk_lsposed")).unwrap();
+        fs::create_dir_all(tmp.join("hma_oss_zygisk")).unwrap();
+        assert_eq!(detect_zygisk_implementations(&tmp), vec!["rezygisk"]);
+
+        fs::create_dir_all(tmp.join("zygisksu")).unwrap();
+        assert_eq!(
+            detect_zygisk_implementations(&tmp),
+            vec!["rezygisk", "zygisksu"]
+        );
+
+        fs::write(tmp.join("zygisksu").join("disable"), b"").unwrap();
+        assert_eq!(detect_zygisk_implementations(&tmp), vec!["rezygisk"]);
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

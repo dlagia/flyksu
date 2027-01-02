@@ -32,6 +32,8 @@
       full_profile: "Full Profile",
       config_title: "Configuration",
       save: "Save",
+      backup_cfg: "Backup Config",
+      restore_cfg: "Restore Config",
       cfg_auto_props: "Auto Props Sync on boot",
       cfg_auto_harden: "Auto Kernel Hardening on boot",
       cfg_interval: "Service AVC Interval (sec, 30-86400)",
@@ -97,6 +99,8 @@
       toast_preview_ok: "Dry-run updated",
       toast_hardened: "Hardening applied",
       toast_harden_ok: "Already hardened",
+      toast_backup_ok: "Backup saved to /sdcard/Download/flyksu-backup.conf",
+      toast_restore_ok: "Config restored",
       // Severity & state badges
       sev_PASS: "PASS",
       sev_LOW: "LOW",
@@ -192,6 +196,10 @@
       audit_hint_tmp_artifacts_clean: "Keep /data/local/tmp clean after debugging.",
       audit_title_tmp_artifacts_found: "{n} stray root/debug artifact(s) in /data/local/tmp",
       audit_hint_tmp_artifacts_found: "Remove leftover binaries from /data/local/tmp when no longer needed.",
+      audit_title_zygisk_single: "Single Zygisk implementation active",
+      audit_hint_zygisk_single: "Keep only one Zygisk implementation enabled and restrict LSPosed scope.",
+      audit_title_zygisk_conflict: "{n} Zygisk implementations active simultaneously",
+      audit_hint_zygisk_conflict: "Disable duplicate Zygisk modules so only one implementation runs at a time.",
       // Props mismatch reasons
       prop_reason_fp_leaked: "Partition fingerprint exposes custom recovery/debug tags (safe to sync).",
       prop_reason_fp_oem_diff: "OEM partition fingerprint differs from ro.build.fingerprint (optional; kept untouched in safe sync).",
@@ -235,6 +243,8 @@
       full_profile: "Profil Penuh",
       config_title: "Konfigurasi",
       save: "Simpan",
+      backup_cfg: "Backup Config",
+      restore_cfg: "Pulihkan Config",
       cfg_auto_props: "Sinkron Properti Otomatis saat Boot",
       cfg_auto_harden: "Hardening Kernel Otomatis saat Boot",
       cfg_interval: "Interval Cek AVC Servis (dtk, 30-86400)",
@@ -300,6 +310,8 @@
       toast_preview_ok: "Simulasi diperbarui",
       toast_hardened: "Hardening diterapkan",
       toast_harden_ok: "Sudah ter-hardening",
+      toast_backup_ok: "Backup disimpan di /sdcard/Download/flyksu-backup.conf",
+      toast_restore_ok: "Konfigurasi dipulihkan",
       // Severity & state badges
       sev_PASS: "AMAN",
       sev_LOW: "RENDAH",
@@ -395,6 +407,10 @@
       audit_hint_tmp_artifacts_clean: "Jaga /data/local/tmp tetap bersih setelah debugging.",
       audit_title_tmp_artifacts_found: "{n} sisa artefak root/debug di /data/local/tmp",
       audit_hint_tmp_artifacts_found: "Hapus sisa binary di /data/local/tmp jika sudah tidak digunakan.",
+      audit_title_zygisk_single: "Hanya 1 implementasi Zygisk aktif",
+      audit_hint_zygisk_single: "Pertahankan hanya 1 modul Zygisk aktif dan batasi scope LSPosed.",
+      audit_title_zygisk_conflict: "{n} implementasi Zygisk aktif bersamaan",
+      audit_hint_zygisk_conflict: "Nonaktifkan modul Zygisk ganda agar hanya 1 implementasi yang berjalan.",
       // Props mismatch reasons
       prop_reason_fp_leaked: "Fingerprint partisi mengekspos tag recovery/debug (aman untuk disinkronkan).",
       prop_reason_fp_oem_diff: "Fingerprint partisi bawaan OEM berbeda dari ro.build.fingerprint (opsional; tidak diubah pada sinkronisasi aman).",
@@ -438,6 +454,8 @@
       full_profile: "完整配置",
       config_title: "参数配置",
       save: "保存",
+      backup_cfg: "备份配置",
+      restore_cfg: "恢复配置",
       cfg_auto_props: "开机自动同步属性",
       cfg_auto_harden: "开机自动内核加固",
       cfg_interval: "后台 AVC 检测间隔 (秒, 30-86400)",
@@ -503,6 +521,8 @@
       toast_preview_ok: "预览已更新",
       toast_hardened: "已应用内核加固",
       toast_harden_ok: "已处于加固状态",
+      toast_backup_ok: "已备份至 /sdcard/Download/flyksu-backup.conf",
+      toast_restore_ok: "配置已恢复",
       // Severity & state badges
       sev_PASS: "通过",
       sev_LOW: "低",
@@ -598,6 +618,10 @@
       audit_hint_tmp_artifacts_clean: "调试结束后请保持 /data/local/tmp 整洁。",
       audit_title_tmp_artifacts_found: "/data/local/tmp 发现 {n} 个残留 root/调试文件",
       audit_hint_tmp_artifacts_found: "不再需要时请及时清理 /data/local/tmp 中的残留文件。",
+      audit_title_zygisk_single: "仅启用 1 个 Zygisk 实现",
+      audit_hint_zygisk_single: "保持仅启用单个 Zygisk 实现并精简 LSPosed 作用域。",
+      audit_title_zygisk_conflict: "同时启用了 {n} 个 Zygisk 实现",
+      audit_hint_zygisk_conflict: "请禁用重复的 Zygisk 模块，避免冲突与重复内存痕迹。",
       // Props mismatch reasons
       prop_reason_fp_leaked: "分区指纹暴露了自定义 Recovery 或调试标记（可安全同步修复）。",
       prop_reason_fp_oem_diff: "原厂 OEM 分区指纹与 ro.build.fingerprint 不同（可选，安全同步默认保留原值）。",
@@ -1008,7 +1032,21 @@
     try { await runFlyJson("overlay profile apply full"); toast(t("toast_full_applied")); await loadOverlay(); }
     catch (e) { toast(e.message); }
   });
+  const BACKUP_FILE = "/sdcard/Download/flyksu-backup.conf";
   document.getElementById("saveCfgBtn").addEventListener("click", () => saveSettings().catch((e) => toast(e.message)));
+  document.getElementById("backupCfgBtn").addEventListener("click", async () => {
+    try {
+      await runFlyJson(`config export --out ${shellQuote(BACKUP_FILE)}`);
+      toast(t("toast_backup_ok"));
+    } catch (e) { toast(e.message); }
+  });
+  document.getElementById("restoreCfgBtn").addEventListener("click", async () => {
+    try {
+      const res = await runFlyJson(`config import --in ${shellQuote(BACKUP_FILE)}`);
+      toast(`${t("toast_restore_ok")} (${res.entries ?? 0})`);
+      await loadSettings();
+    } catch (e) { toast(e.message); }
+  });
   document.getElementById("logGuardBtn").addEventListener("click", () => loadLogs("guard").catch((e) => toast(e.message)));
   document.getElementById("logWatchBtn").addEventListener("click", () => loadLogs("watch").catch((e) => toast(e.message)));
 

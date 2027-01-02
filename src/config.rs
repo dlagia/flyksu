@@ -1,13 +1,17 @@
-use std::collections::BTreeSet;
-use std::path::Path;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Component, Path, PathBuf};
 
 use crate::guard::GuardConfig;
 use crate::json::{JsonArr, JsonVal};
 use crate::sys::{
-    is_valid_module_id, parse_kv_file, read_tail_lines, write_kv_file, RuntimeConfig,
+    atomic_write, is_safe_kv_value, is_valid_module_id, parse_kv_file, read_tail_lines,
+    write_kv_file, RuntimeConfig,
 };
 
 const SELF_MODULE_ID: &str = "flyksu";
+const BACKUP_HEADER: &str = "# flyksu-backup-v1";
+const BACKUP_SECTIONS: &[&str] = &["flyksu.conf", "guard.conf", "props.conf", "profiles.conf"];
 
 #[derive(Clone, Debug)]
 pub struct RuntimePrefs {
@@ -173,6 +177,160 @@ pub fn set_config_value(
     }
 }
 
+fn validate_backup_path(p: &Path) -> Result<(), String> {
+    if p.as_os_str().is_empty() {
+        return Err("backup path cannot be empty".into());
+    }
+    if p.components().any(|c| matches!(c, Component::ParentDir)) {
+        return Err("backup path must not contain '..'".into());
+    }
+    let s = p.to_string_lossy();
+    for blocked in ["/proc/", "/sys/", "/dev/"] {
+        if s.starts_with(blocked) {
+            return Err(format!("refusing backup path inside {blocked}"));
+        }
+    }
+    Ok(())
+}
+
+fn is_valid_prop_key(k: &str) -> bool {
+    !k.is_empty()
+        && k.len() <= 96
+        && k.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+}
+
+pub fn export_config_bundle(state_dir: &Path, out_path: &Path, dry_run: bool) -> Result<usize, String> {
+    validate_backup_path(out_path)?;
+    let mut buf = String::from(BACKUP_HEADER);
+    buf.push('\n');
+    let mut entries = 0usize;
+
+    // Emit normalized active runtime + guard configs so defaults are explicit.
+    let prefs = RuntimePrefs::load(state_dir);
+    let gcfg = GuardConfig::load(state_dir);
+    let protected: Vec<String> = gcfg.protected_modules.into_iter().collect();
+
+    buf.push_str("[flyksu.conf]\n");
+    buf.push_str(&format!("auto_props_sync={}\n", prefs.auto_props_sync));
+    buf.push_str(&format!("auto_kernel_harden={}\n", prefs.auto_kernel_harden));
+    buf.push_str(&format!("service_avc_interval={}\n", prefs.service_avc_interval));
+    entries += 3;
+
+    buf.push_str("[guard.conf]\n");
+    buf.push_str(&format!("max_boot_failures={}\n", gcfg.max_boot_failures));
+    buf.push_str(&format!("avc_threshold={}\n", gcfg.avc_threshold));
+    buf.push_str(&format!("rescue_mode={}\n", gcfg.rescue_mode));
+    buf.push_str(&format!("auto_disable_on_avc={}\n", gcfg.auto_disable_on_avc));
+    buf.push_str(&format!("protected_modules={}\n", protected.join(",")));
+    entries += 5;
+
+    for sec in ["props.conf", "profiles.conf"] {
+        buf.push_str(&format!("[{sec}]\n"));
+        let kv = parse_kv_file(&state_dir.join(sec));
+        for (k, v) in kv {
+            if is_safe_kv_value(&k) && is_safe_kv_value(&v) {
+                buf.push_str(&format!("{k}={v}\n"));
+                entries += 1;
+            }
+        }
+    }
+
+    if !dry_run {
+        if out_path.starts_with(state_dir) {
+            atomic_write(out_path, buf.as_bytes())?;
+        } else {
+            if let Some(parent) = out_path.parent() {
+                if !parent.as_os_str().is_empty() {
+                    fs::create_dir_all(parent)
+                        .map_err(|e| format!("failed to create dir {}: {e}", parent.display()))?;
+                }
+            }
+            fs::write(out_path, buf.as_bytes())
+                .map_err(|e| format!("failed to write backup {}: {e}", out_path.display()))?;
+        }
+    }
+    Ok(entries)
+}
+
+pub fn import_config_bundle(state_dir: &Path, in_path: &Path, dry_run: bool) -> Result<usize, String> {
+    validate_backup_path(in_path)?;
+    let raw = fs::read_to_string(in_path)
+        .map_err(|e| format!("failed to read backup {}: {e}", in_path.display()))?;
+    let mut section: Option<&str> = None;
+    let mut props_map = BTreeMap::new();
+    let mut profiles_map = BTreeMap::new();
+    let mut has_props_sec = false;
+    let mut has_profiles_sec = false;
+    let mut restored = 0usize;
+
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if let Some(inner) = trimmed.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+            if let Some(&sec) = BACKUP_SECTIONS.iter().find(|&&s| s == inner) {
+                section = Some(sec);
+                if sec == "props.conf" {
+                    has_props_sec = true;
+                } else if sec == "profiles.conf" {
+                    has_profiles_sec = true;
+                }
+                continue;
+            }
+            return Err(format!("unknown backup section '[{inner}]'"));
+        }
+        let Some((raw_k, raw_v)) = trimmed.split_once('=') else {
+            return Err(format!("malformed backup line: '{trimmed}'"));
+        };
+        let k = raw_k.trim();
+        let v = raw_v.trim();
+        match section {
+            Some("flyksu.conf") | Some("guard.conf") => {
+                set_config_value(state_dir, k, v, dry_run)?;
+                restored += 1;
+            }
+            Some("props.conf") => {
+                if !is_valid_prop_key(k) || !is_safe_kv_value(v) {
+                    return Err(format!("invalid props.conf entry '{k}'"));
+                }
+                props_map.insert(k.to_string(), v.to_string());
+                restored += 1;
+            }
+            Some("profiles.conf") => {
+                if !is_valid_module_id(k) {
+                    return Err(format!("invalid profile name '{k}'"));
+                }
+                let mut valid_ids = Vec::new();
+                for id in v.split(',') {
+                    let id = id.trim();
+                    if id.is_empty() {
+                        continue;
+                    }
+                    if !is_valid_module_id(id) {
+                        return Err(format!("invalid module id '{id}' in profile '{k}'"));
+                    }
+                    valid_ids.push(id.to_string());
+                }
+                profiles_map.insert(k.to_string(), valid_ids.join(","));
+                restored += 1;
+            }
+            _ => return Err("config entry appeared before a valid [section] header".into()),
+        }
+    }
+
+    if !dry_run {
+        if has_props_sec {
+            write_kv_file(&state_dir.join("props.conf"), &props_map)?;
+        }
+        if has_profiles_sec {
+            write_kv_file(&state_dir.join("profiles.conf"), &profiles_map)?;
+        }
+    }
+    Ok(restored)
+}
+
 pub fn handle_config(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String> {
     let sub = args.first().map(String::as_str).unwrap_or("get");
     match sub {
@@ -226,8 +384,62 @@ pub fn handle_config(cfg: &RuntimeConfig, args: &[String]) -> Result<(), String>
             }
             Ok(())
         }
+        "export" => {
+            let mut out_path = cfg.state_dir.join("backup.conf");
+            let mut i = 1;
+            while i < args.len() {
+                if args[i] == "--out" {
+                    i += 1;
+                    let p = args.get(i).ok_or("--out requires a file path")?;
+                    out_path = PathBuf::from(p);
+                } else {
+                    return Err(format!("unknown config export option '{}'", args[i]));
+                }
+                i += 1;
+            }
+            let count = export_config_bundle(&cfg.state_dir, &out_path, cfg.dry_run)?;
+            if cfg.json {
+                let out = JsonVal::obj()
+                    .str("action", "config-export")
+                    .str("path", out_path.display().to_string())
+                    .uint("entries", count as u64)
+                    .bool("dry_run", cfg.dry_run)
+                    .build();
+                println!("{}", out.to_json_string());
+            } else {
+                println!("Exported {count} config entries to {}", out_path.display());
+            }
+            Ok(())
+        }
+        "import" => {
+            let mut in_path = cfg.state_dir.join("backup.conf");
+            let mut i = 1;
+            while i < args.len() {
+                if args[i] == "--in" {
+                    i += 1;
+                    let p = args.get(i).ok_or("--in requires a file path")?;
+                    in_path = PathBuf::from(p);
+                } else {
+                    return Err(format!("unknown config import option '{}'", args[i]));
+                }
+                i += 1;
+            }
+            let count = import_config_bundle(&cfg.state_dir, &in_path, cfg.dry_run)?;
+            if cfg.json {
+                let out = JsonVal::obj()
+                    .str("action", "config-import")
+                    .str("path", in_path.display().to_string())
+                    .uint("entries", count as u64)
+                    .bool("dry_run", cfg.dry_run)
+                    .build();
+                println!("{}", out.to_json_string());
+            } else {
+                println!("Restored {count} config entries from {}", in_path.display());
+            }
+            Ok(())
+        }
         other => Err(format!(
-            "unknown config subcommand '{other}' (expected: get | set <key> <value>)"
+            "unknown config subcommand '{other}' (expected: get | set <key> <value> | export [--out <path>] | import [--in <path>])"
         )),
     }
 }
@@ -309,5 +521,40 @@ mod tests {
         assert!(set_config_value(&tmp, "unknown_key", "1", false).is_err());
 
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn exports_and_imports_config_bundle_safely() {
+        let src = std::env::temp_dir().join(format!("flyksu_bk_src_{}", std::process::id()));
+        let dst = std::env::temp_dir().join(format!("flyksu_bk_dst_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&src);
+        let _ = fs::remove_dir_all(&dst);
+
+        set_config_value(&src, "auto_props_sync", "true", false).unwrap();
+        set_config_value(&src, "auto_kernel_harden", "true", false).unwrap();
+        set_config_value(&src, "max_boot_failures", "4", false).unwrap();
+        set_config_value(&src, "protected_modules", "rezygisk", false).unwrap();
+
+        let bundle = src.join("backup.conf");
+        let n = export_config_bundle(&src, &bundle, false).unwrap();
+        assert!(n >= 8);
+
+        let restored = import_config_bundle(&dst, &bundle, false).unwrap();
+        assert_eq!(restored, n);
+        let prefs = RuntimePrefs::load(&dst);
+        let gcfg = GuardConfig::load(&dst);
+        assert!(prefs.auto_props_sync && prefs.auto_kernel_harden);
+        assert_eq!(gcfg.max_boot_failures, 4);
+        assert!(gcfg.protected_modules.contains("flyksu"));
+        assert!(gcfg.protected_modules.contains("rezygisk"));
+
+        // Reject traversal paths and unknown sections
+        assert!(export_config_bundle(&src, Path::new("../evil.conf"), false).is_err());
+        let bad = src.join("bad.conf");
+        fs::write(&bad, "[evil.conf]\nx=1\n").unwrap();
+        assert!(import_config_bundle(&dst, &bad, false).is_err());
+
+        let _ = fs::remove_dir_all(&src);
+        let _ = fs::remove_dir_all(&dst);
     }
 }

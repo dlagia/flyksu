@@ -22,7 +22,7 @@ An all-in-one KernelSU module written 100% in **Pure Rust (`std`, zero external 
 ## Installation, Upgrade & Uninstall
 
 ### Fresh Install
-1. Download `flyksu-v1.4.1-arm64.zip` from [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest).
+1. Download `flyksu-v1.5.0-arm64.zip` from [GitHub Releases](https://github.com/dlagia/flyksu/releases/latest).
 2. Flash the zip in KernelSU Manager.
 3. Reboot once.
 
@@ -54,7 +54,7 @@ An all-in-one KernelSU module written 100% in **Pure Rust (`std`, zero external 
 ### 1. Audit (`flyksu audit`)
 Evaluates device hygiene with a 0–100 score (Grade A–F) without altering the system:
 - **Kernel & Boot**: detects `SUSFS`, checks `/proc/cmdline` and `/proc/bootconfig` (permission-aware for `0440`/`0400`), `kernel.kptr_restrict`, `kernel.dmesg_restrict`, and active `tracefs` (`tracing_on=1`).
-- **Mounts**: inspects `/proc/mounts` for root/module/writable overlays while ignoring stock read-only OEM/GKI partitions (`mi_ext`, `pangu`, `my_*`, `*_dlkm`, `apex`).
+- **Mounts**: inspects `/proc/mounts` for root/module/writable overlays while ignoring stock read-only OEM/GKI partitions (`mi_ext`, `pangu`, `my_*`, `*_dlkm`, `apex`), and checks for duplicate active Zygisk implementations (`rezygisk`, `zygisksu`, `zygisk_next`, `neozygisk`).
 - **SELinux & Filesystem**: confirms SELinux `Enforcing`, checks `/data/adb` (`0700`), detects stray `su`/Magisk paths (context-aware for KernelSU virtual `/system/bin/su`), and scans `/data/local/tmp` for leftover debug tools (`frida*`, `ksud`, `strace`, etc.).
 - **Props & Environment**: verifies core verified-boot flags, catches leaked recovery/debug tags (`twrp`, `eng`, `userdebug`, `test-keys`) in partition fingerprints, checks USB Debugging (`adbd`), and flags `LD_PRELOAD` leaks.
 
@@ -87,6 +87,7 @@ Evaluates device hygiene with a 0–100 score (Grade A–F) without altering the
 
 ### 7. Config & Logs (`flyksu config` / `flyksu logs`)
 - Strict allowlist + type/range validation for `flyksu.conf` and `guard.conf` with atomic `0600` writes.
+- Validated backup & restore (`config export` / `config import`, plus 1-tap **Backup Config** / **Restore Config** in WebUI Settings using `/sdcard/Download/flyksu-backup.conf`).
 - Bounded tail log reader for `guard.log` and `watch.jsonl` (max 200 lines per query).
 
 ---
@@ -163,6 +164,8 @@ flyksu overlay profile save <name>
 flyksu overlay profile apply <stealth|full|name>
 flyksu config get
 flyksu config set <key> <value>
+flyksu config export [--out /sdcard/Download/flyksu-backup.conf]
+flyksu config import [--in /sdcard/Download/flyksu-backup.conf]
 flyksu logs --source guard|watch --tail 50
 ```
 
@@ -241,7 +244,7 @@ chmod +x build.sh
 ./build.sh
 ```
 
-Outputs `dist/flyksu-v1.4.1-arm64.zip` and `dist/flyksu-v1.4.1-arm64.zip.sha256`.
+Outputs `dist/flyksu-v1.5.0-arm64.zip` and `dist/flyksu-v1.5.0-arm64.zip.sha256`.
 
 ## License
 
