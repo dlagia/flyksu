@@ -1,6 +1,6 @@
 {
-  "version": "v2.0.4",
-  "versionCode": 204,
-  "zipUrl": "https://github.com/dlagia/flyksu/releases/latest/download/flyksu-v2.0.4-arm64.zip",
+  "version": "v2.0.5",
+  "versionCode": 205,
+  "zipUrl": "https://github.com/dlagia/flyksu/releases/latest/download/flyksu-v2.0.5-arm64.zip",
   "changelog": "https://raw.githubusercontent.com/dlagia/flyksu/main/changelog.md"
 }

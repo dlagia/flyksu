@@ -374,6 +374,30 @@ main {
   padding: 8px 10px;
 }
 
+details.collapsible summary.collapse-head {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+
+details.collapsible summary.collapse-head::-webkit-details-marker {
+  display: none;
+}
+
+details.collapsible summary.collapse-head .title::before {
+  content: "▸ ";
+  color: var(--muted);
+}
+
+details.collapsible[open] summary.collapse-head .title::before {
+  content: "▾ ";
+  color: var(--accent);
+}
+
 code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11.5px;

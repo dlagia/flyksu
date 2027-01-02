@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.0.5
+- Moved **Props -> Custom Rules (`props.conf`)** below the property scan list inside a collapsed **OPTIONAL** section (`<details>`) with a conflict-avoidance note for users already running Brene, SUSFS, PIF, or KeyMint modules (localized EN / ID / 中文).
+
 ## v2.0.4
 - Made **Inspect** `/proc/<pid>/maps` diagnostics source-aware (`app_maps_zygisk_mod`, `app_maps_lsposed`, `app_maps_frida`, `app_maps_leaked`) so non-LSPosed Zygisk modules (such as `oh_my_keymint` or Play Integrity modules) get accurate Zygisk guidance instead of blaming LSPosed.
 - Styled `.cat-pill` as a distinct badge with spacing before `<code>` so category labels never visually merge with `/data/adb/...` paths (e.g. `kernel/data/adb/...`).

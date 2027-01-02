@@ -100,8 +100,13 @@
           <button id="propsSyncBtn" class="btn warn" data-i18n="sync_now">Sync Now</button>
         </div>
       </div>
-      <div class="card">
-        <div class="title" data-i18n="custom_props_title">Custom Rules (props.conf)</div>
+      <div id="propsList" class="stack"></div>
+      <details id="customPropsDetails" class="card collapsible" style="margin-top:10px">
+        <summary class="collapse-head">
+          <span class="title" data-i18n="custom_props_title">Custom Rules (props.conf)</span>
+          <span class="badge LOW" data-i18n="optional_badge">OPTIONAL</span>
+        </summary>
+        <div class="muted" style="margin-top:8px" data-i18n="custom_props_note">Optional/advanced. Leave empty if you already use Brene, SUSFS, PIF, or KeyMint modules to avoid conflicting property overrides.</div>
         <div class="form-grid">
           <label class="field">
             <span data-i18n="custom_prop_key">Property Key</span>
@@ -116,8 +121,7 @@
           <button id="addCustomPropBtn" class="btn primary" data-i18n="add_rule">Add / Update Rule</button>
         </div>
         <div id="customPropsList" class="stack" style="margin-top:10px"></div>
-      </div>
-      <div id="propsList" class="stack"></div>
+      </details>
     </section>
 
     <section id="panel-watch" class="panel">
