@@ -6,6 +6,7 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::guard::GuardConfig;
 use crate::json::{JsonArr, JsonVal};
+use crate::props::is_valid_prop_key;
 use crate::sys::{
     atomic_write, is_safe_kv_value, is_valid_module_id, parse_kv_file, read_tail_lines,
     write_kv_file, RuntimeConfig,
@@ -195,13 +196,6 @@ fn validate_backup_path(p: &Path) -> Result<(), String> {
         }
     }
     Ok(())
-}
-
-fn is_valid_prop_key(k: &str) -> bool {
-    !k.is_empty()
-        && k.len() <= 96
-        && k.bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
 }
 
 /// Strict pure-Rust RFC 4648 Base64 decoder (zero external crates).

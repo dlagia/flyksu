@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.0.3
+- Fixed text overlapping on narrow mobile screens across **Inspect**, **Overlay**, and **Props** cards (`overflow-wrap: anywhere` on `.card-title`, `.mod-info`, `.mod-title-line strong`, `.score-top`, and bounded `<select>`/`<input>` widths).
+- Redesigned **Inspect -> Scan All Apps** **Detail** button into an **inline expandable accordion** (`Detail` / `Close` in EN/ID/ZH) directly inside each app card with zero scroll jump to top, preserving expanded state across language switches.
+- Unified `[props.conf]` backup key validation (`crate::props::is_valid_prop_key`) and added tracefs rollback cleanup if enabling `tracing_on` fails.
+
 ## v2.0.2
 - Fixed `overlay` scanner top-level partition directory check to use `symlink_metadata` instead of `is_dir()`, preventing symlinked partition folders (e.g. `vendor -> /vendor`) from traversing stock partitions.
 - Excluded modules queued for removal (`remove` marker) consistently in both `overlay` and `guard` module snapshots.

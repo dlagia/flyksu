@@ -178,8 +178,14 @@ impl TracefsGuard {
                 enabled_events.push(en);
             }
         }
-        fs::write(root.join("tracing_on"), "1")
-            .map_err(|e| format!("failed to enable tracefs: {e}"))?;
+        if let Err(e) = fs::write(root.join("tracing_on"), "1") {
+            for en in &enabled_events {
+                let _ = fs::write(en, "0");
+            }
+            let _ = fs::write(root.join("set_event_pid"), "");
+            let _ = fs::write(root.join("tracing_on"), &prev_tracing_on);
+            return Err(format!("failed to enable tracefs: {e}"));
+        }
 
         Ok(Self {
             root: root.to_path_buf(),

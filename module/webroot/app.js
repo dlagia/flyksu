@@ -52,6 +52,7 @@
       inspect_clean_label: "Clean",
       inspect_batch_all_clean: "All running user apps passed 100/100.",
       inspect_detail_btn: "Detail",
+      inspect_close_btn: "Close",
       integrity_title: "Module Integrity Watcher",
       integrity_hint: "Verify scripts and binaries in /data/adb/modules against saved baseline.",
       verify_modules: "Verify Modules",
@@ -353,6 +354,7 @@
       inspect_clean_label: "Bersih",
       inspect_batch_all_clean: "Semua aplikasi user yang berjalan lolos 100/100.",
       inspect_detail_btn: "Detail",
+      inspect_close_btn: "Tutup",
       integrity_title: "Pemantau Integritas Modul",
       integrity_hint: "Bandingkan skrip & binary di /data/adb/modules terhadap baseline tersimpan.",
       verify_modules: "Cek Integritas",
@@ -654,6 +656,7 @@
       inspect_clean_label: "干净",
       inspect_batch_all_clean: "所有运行中的用户应用均通过 100/100 检测。",
       inspect_detail_btn: "详情",
+      inspect_close_btn: "收起",
       integrity_title: "模块完整性监控",
       integrity_hint: "对比 /data/adb/modules 中的脚本与二进制文件是否相对基线发生变更。",
       verify_modules: "校验模块",
@@ -916,6 +919,8 @@
   let lastAuditJson = "";
   let lastInspectData = null;
   let lastInspectBatch = null;
+  let batchDetailCache = {};
+  let batchOpenPids = new Set();
   let lastIntegrityData = null;
   let currentLang = detectInitialLang();
   let currentLogSource = "guard";
@@ -1128,6 +1133,25 @@
     if (lastInspectBatch) renderInspectBatch(lastInspectBatch);
   }
 
+  function renderInlineFindingsHtml(findings) {
+    return findings.map((f) => {
+      const title = localizeFindingTitle(f);
+      const hint = localizeFindingHint(f);
+      const cat = tOpt(`cat_${f.category}`, f.category);
+      const sevLabel = tOpt(`sev_${f.severity}`, f.severity);
+      return `
+        <div class="inline-item">
+          <div class="card-head">
+            <div class="card-title">${esc(title)}</div>
+            <span class="badge ${esc(f.severity)}">${esc(sevLabel)}</span>
+          </div>
+          <div class="kv-line"><span class="cat-pill">${esc(cat)}</span><code>${esc(f.detail)}</code></div>
+          ${f.severity !== "PASS" ? `<div class="hint-box"><strong>${esc(t("hint_label"))}:</strong> ${esc(hint)}</div>` : ""}
+        </div>
+      `;
+    }).join("");
+  }
+
   function renderInspectBatch(data) {
     const box = document.getElementById("inspectBatchBox");
     if (!data || !box) return;
@@ -1160,21 +1184,28 @@
       </div>
     `;
     html += rows.map((r) => {
+      const pidStr = String(r.pid);
       const sevClass = r.issues === 0 ? "PASS" : (r.score < 75 ? "HIGH" : "MEDIUM");
       const leakLine = r.issues > 0 && Array.isArray(r.leaks) && r.leaks.length
-        ? `<div class="muted"><code>${esc(r.leaks.join(", "))}</code></div>`
+        ? `<div class="kv-line"><code>${esc(r.leaks.join(", "))}</code></div>`
         : "";
+      const isOpen = batchOpenPids.has(pidStr) && batchDetailCache[pidStr];
+      const detailHtml = isOpen
+        ? renderInlineFindingsHtml(batchDetailCache[pidStr].findings || [])
+        : "";
+      const btnText = isOpen ? t("inspect_close_btn") : t("inspect_detail_btn");
       return `
-        <div class="card mod-row">
-          <div class="mod-info">
-            <div class="mod-title-line">
-              <strong>${esc(r.package)}</strong>
-              <span class="badge ${sevClass}">${esc(r.score)}/100 ${esc(r.grade)}</span>
-            </div>
-            <div class="muted">PID ${esc(r.pid)} &middot; UID ${esc(r.uid)} &middot; ${esc(r.issues)} ${esc(t("issues_unit"))}</div>
-            ${leakLine}
+        <div class="card" data-batch-pid="${esc(pidStr)}">
+          <div class="card-head">
+            <div class="card-title">${esc(r.package)}</div>
+            <span class="badge ${sevClass}">${esc(r.score)}/100 ${esc(r.grade)}</span>
           </div>
-          <button class="btn compact inspect-batch-item" data-pid="${esc(r.pid)}">${esc(t("inspect_detail_btn"))}</button>
+          <div class="batch-meta-row">
+            <div class="muted">PID ${esc(r.pid)} &middot; UID ${esc(r.uid)} &middot; ${esc(r.issues)} ${esc(t("issues_unit"))}</div>
+            <button class="btn compact inspect-batch-item" data-pid="${esc(pidStr)}">${esc(btnText)}</button>
+          </div>
+          ${leakLine}
+          <div class="inline-detail${isOpen ? "" : " hidden"}">${detailHtml}</div>
         </div>
       `;
     }).join("");
@@ -1183,10 +1214,33 @@
       btn.addEventListener("click", async () => {
         const pid = String(btn.dataset.pid || "");
         if (!/^\d{1,7}$/.test(pid)) return;
+        const card = btn.closest(".card");
+        const detailBox = card ? card.querySelector(".inline-detail") : null;
+        if (!detailBox) return;
+
+        if (batchOpenPids.has(pid)) {
+          batchOpenPids.delete(pid);
+          detailBox.classList.add("hidden");
+          btn.textContent = t("inspect_detail_btn");
+          return;
+        }
+
+        btn.disabled = true;
         try {
-          await runInspectTarget(pid);
-          document.getElementById("inspectScoreCard").scrollIntoView({ behavior: "smooth", block: "nearest" });
-        } catch (err) { toast(err.message); }
+          let detailData = batchDetailCache[pid];
+          if (!detailData) {
+            detailData = await runFlyJson(`inspect ${shellQuote(pid)}`);
+            batchDetailCache[pid] = detailData;
+          }
+          batchOpenPids.add(pid);
+          detailBox.innerHTML = renderInlineFindingsHtml(detailData.findings || []);
+          detailBox.classList.remove("hidden");
+          btn.textContent = t("inspect_close_btn");
+        } catch (err) {
+          toast(err.message);
+        } finally {
+          btn.disabled = false;
+        }
       });
     });
   }
@@ -1203,6 +1257,8 @@
       const data = await runFlyJson(saveBaseline ? "inspect --all --save-baseline" : "inspect --all");
       lastInspectBatch = data;
       lastInspectData = null;
+      batchDetailCache = {};
+      batchOpenPids = new Set();
       document.getElementById("inspectScoreCard").classList.add("hidden");
       document.getElementById("inspectList").innerHTML = "";
       renderInspectBatch(data);
@@ -1242,6 +1298,11 @@
     }
     const data = await runFlyJson(`inspect ${shellQuote(target)}`);
     lastInspectData = data;
+    lastInspectBatch = null;
+    batchDetailCache = {};
+    batchOpenPids = new Set();
+    const batchBox = document.getElementById("inspectBatchBox");
+    if (batchBox) batchBox.innerHTML = "";
     renderInspectData(data);
   }
 
