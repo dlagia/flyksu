@@ -9,6 +9,10 @@ Modul KernelSU serba-ada yang ditulis 100% dalam **Pure Rust (`std`, tanpa crate
 - Direktori state privat `0700` dan seluruh berkas config/state/log `0600` di `/data/adb/flyksu`.
 - WebUI KernelSU 7 tab bawaan dengan pilihan bahasa live **EN / ID / 中文**.
 
+### Apa Itu FlyKSU (dan Apa yang Bukan)? — Bahasa Sederhana
+- **FlyKSU ADALAH**: **Dokter kesehatan, tombol perbaikan 1-klik, dan airbag anti-bootloop** untuk HP root KernelSU. Ia mengecek apakah sistem atau aplikasi yang berjalan membocorkan jejak root/debug, menutup kebocoran aman dalam 1 klik, menyelamatkan HP saat modul bermasalah bikin bootloop, dan mendeteksi bentrok file antar modul.
+- **FlyKSU BUKAN**: Pengganti KernelSU, SUSFS, Zygisk/ReZygisk, atau PlayIntegrityFix/TrickyStore. FlyKSU justru **memverifikasi** apakah semua alat tersebut sudah bekerja rapi dan langsung memberi tahu bila ada yang bentrok atau bocor.
+
 ---
 
 ## Persyaratan
@@ -128,6 +132,55 @@ Menilai kebersihan sistem dengan skor 0–100 (Grade A–F) tanpa mengubah siste
 | **7. Pengaturan** | Aktifkan **Sinkron Properti Otomatis** + **Hardening Kernel Otomatis**, biarkan **Nonaktifkan Otomatis saat Lonjakan AVC** `Nonaktif`, dan gunakan **Salin Backup** / **Backup Lokal**. | Menjaga skor `100/100` secara otomatis setiap reboot tanpa repot harian, serta memudahkan pindah ROM/HP tanpa terminal dan tanpa file sisa di `/sdcard`. |
 
 ---
+
+### Penjelasan Lengkap Setiap Tombol & Indikator (Panduan Pemula)
+
+#### Bilah Atas (Selalu Terlihat)
+- **`EN / ID / 中文`**: Mengganti bahasa seluruh tampilan WebUI secara langsung (tersimpan otomatis).
+- **`Muat Ulang`**: Memindai ulang data terbaru pada tab yang sedang dibuka. **Bukan** tombol restart/reboot HP.
+
+#### Tab 1 — Audit (Pemeriksaan Kesehatan Sistem)
+- **Skor (`0–100`) & Grade (`A–F`)**: Nilai kebersihan sistem secara keseluruhan (`90–100 = Grade A` paling ideal).
+- **`Perbaiki Cepat`**: Menjalankan semua perbaikan aman dalam **1 klik** (sinkron properti `TINGGI` + hardening kernel + matikan `tracefs` lupa aktif) lalu langsung menghitung ulang skor.
+- **`Hardening`**: Hanya menerapkan 3 kunci keamanan kernel/folder (`dmesg_restrict=1`, `kptr_restrict=2`, `/data/adb 0700`).
+- **`Simpan Baseline`**: Menyimpan hasil audit bersih saat ini sebagai "foto patokan" agar setiap update modul/kernel ke depan otomatis menandai kebocoran baru (`+BARU`).
+- **`Salin JSON`**: Menyalin hasil audit lengkap ke clipboard untuk dibagikan atau dicek lebih lanjut.
+- **Kartu Perbandingan Baseline**: Otomatis membandingkan hasil hari ini dengan patokan tersimpan (`+BARU` = muncul kebocoran baru, `-BERES` = masalah lama sudah teratasi).
+
+#### Tab 2 — Inspeksi (Cek dari Sudut Pandang Aplikasi)
+- **Dropdown `Aplikasi Berjalan` / kolom `Paket / PID`**: Pilih aplikasi yang sedang terbuka (atau ketik nama paket/PID-nya).
+- **`Inspeksi App`**: Memeriksa 1 aplikasi langsung dari **mata proses aplikasi itu sendiri** lewat 5 cek: mount terlihat (`mountinfo`), library di memori (`maps`), variabel env (`environ`), debugger menempel (`TracerPid`), dan domain SELinux.
+- **`Pindai Semua`**: Memindai **seluruh** aplikasi user yang sedang berjalan sekaligus dan menaruh aplikasi yang bocor (`skor < 100`) di paling atas.
+- **`Muat Daftar App`**: Menyegarkan daftar aplikasi user yang sedang aktif berjalan.
+- **`Simpan Baseline`**: Memindai semua aplikasi berjalan lalu menyimpannya sebagai patokan (`+BARU` / `-BERES` di pemindaian berikutnya).
+- **`Detail`** *(di tiap baris hasil massal)*: Membuka rincian lengkap 5 cek untuk aplikasi tersebut.
+
+#### Tab 3 — Properti (Konsistensi Properti Sistem)
+- **`Simulasi`**: Melihat daftar perbedaan properti tanpa mengubah apa pun.
+- **`Sinkronkan`**: Memperbaiki secara aman khusus properti **`TINGGI`** (misal `twrp`/`eng`/`test-keys` pada fingerprint bootimage atau flag boot tidak aman) tanpa menyentuh properti bawaan OEM (**`INFO`**).
+- **`Aturan Kustom (props.conf)` -> `Kunci Properti`, `Nilai`, `Tambah / Simpan Aturan`, `Hapus`**: Override manual opsional yang ikut diterapkan saat sinkron/boot (kosongkan saja bila tidak butuh aturan khusus).
+
+#### Tab 4 — Pantau (Monitor Kernel Langsung)
+- **`Ambil Snapshot`**: Mengambil data jumlah mount saat ini, ringkasan `avc: denied` SELinux terbaru, dan daftar tracepoint kernel (tersimpan ke `watch.jsonl`). Cocok dipakai setelah pasang/update modul untuk melihat error SELinux tersembunyi.
+
+#### Tab 5 — Guard (Airbag Anti-Bootloop & Integritas Modul)
+- **Ringkasan status (`boot`, `tahap`, `mode`, `penyelamatan`, `AVC terakhir`)**: Menampilkan hitungan gagal boot, tahap rescue, dan lonjakan penolakan SELinux baru (`delta`) per interval.
+- **`Reset Counter`**: Mereset hitungan gagal boot kembali ke `0` secara manual.
+- **`Pulihkan Modul`**: Mengaktifkan kembali semua modul yang sempat dinonaktifkan otomatis oleh Penyelamatan Bootloop.
+- **`Cek Integritas`** *(Pemantau Integritas Modul)*: Membandingkan seluruh skrip & binary di `/data/adb/modules/` terhadap baseline sidik jari tersimpan (`BARU`, `BERUBAH`, `DIHAPUS`).
+- **`Perbarui Baseline`**: Menyimpan kondisi file modul saat ini sebagai baseline tepercaya yang baru (tekan setelah Anda sengaja memasang/mengupdate modul).
+
+#### Tab 6 — Overlay (Manajer Mount Modul)
+- **`Konflik Mount` (`BENTROK`)**: Peringatan jika 2 atau lebih modul aktif menimpa file sistem yang persis sama.
+- **Label status modul**: `AKTIF` (sedang memasang overlay ke sistem), `LEWATI MOUNT` (modul hanya jalankan skrip tanpa overlay sistem), `TANPA MOUNT` (modul tidak punya file overlay), `NONAKTIF` (modul dimatikan).
+- **`Lewati Mount` / `Aktifkan Mount`**: Mematikan atau menyalakan overlay `/system` per modul (perlu reboot).
+- **`Profil Minimal` / `Profil Penuh`**: Sekali klik mengatur semua modul overlay ke `skip_mount` (jejak minimal) atau mengaktifkan semua mount lagi (perlu reboot).
+
+#### Tab 7 — Pengaturan (Otomatisasi, Backup & Log)
+- **`Simpan`**: Memvalidasi dan menyimpan seluruh 8 opsi pengaturan (dijelaskan rinci pada tabel Pengaturan di bawah).
+- **`Backup Lokal` / `Pulihkan Lokal`**: Menyimpan atau memulihkan pengaturan secara privat di `/data/adb/flyksu/backup.conf` (`0600`).
+- **`Salin Backup` / `Import File` / `Pulihkan dari Teks`**: Pindah pengaturan ke ROM/HP baru lewat clipboard, pemilih file Android, atau tempel teks tanpa meninggalkan file di `/sdcard`.
+- **`Log Guard` / `Log Pantau`**: Menampilkan catatan kejadian rescue/AVC atau snapshot terbaru.
 
 ### Cara Kerja Baseline & Perbandingan Regresi (Panduan untuk Pemula)
 
@@ -273,6 +326,58 @@ Gunakan tabel ini untuk menyelesaikan setiap peringatan pada tab **Audit** maupu
 1. **Pengaturan**: aktifkan **Sinkron Properti Otomatis saat Boot** + **Hardening Kernel Otomatis saat Boot** -> **Simpan**.
 2. **Audit**: tekan **Perbaiki Cepat** -> pastikan `100/100` -> tekan **Simpan Baseline**.
 3. Matikan **USB Debugging** setelah selesai debugging, jaga `/data/local/tmp` tetap bersih, dan minimalkan overlay aktif di tab **Overlay**.
+
+---
+
+## Peta Lengkap Seluruh Berkas Modul (Fungsi Tiap File)
+
+### Berkas Modul (`/data/adb/modules/flyksu/`)
+| Lokasi | Fungsi Sederhana |
+| --- | --- |
+| `bin/flyksu` | Satu-satunya binary Pure-Rust yang menjalankan semua perintah audit, inspeksi, fix, pantau, guard, overlay, dan pengaturan. |
+| `skip_mount` | Memberi tahu KernelSU agar tidak memasang overlay apa pun ke `/system` (nol jejak sistem). |
+| `module.prop` | Identitas nama, versi, deskripsi modul, dan tautan update otomatis KernelSU (`update.json`). |
+| `customize.sh` | Berjalan 1x saat flash untuk cek arsitektur `arm64-v8a`, menjaga pengaturan lama saat timpa/update, dan mengatur izin `0700`/`0755`. |
+| `post-fs-data.sh` | Berjalan di awal boot: menaikkan penghitung bootloop (`boot-start`) dan menjalankan sinkron properti / hardening otomatis jika diaktifkan. |
+| `service.sh` | Proses latar tunggal yang sangat ringan untuk memantau lonjakan delta AVC berkala (`service_avc_interval`). |
+| `boot-completed.sh` | Berjalan saat HP berhasil masuk sistem: mereset penghitung bootloop (`boot-ok`), mencatat daftar modul sehat, dan menjalankan sinkron/hardening akhir jika aktif. |
+| `action.sh` | Berjalan saat Anda menekan tombol **Action** di KernelSU Manager untuk menampilkan ringkasan cepat status + audit. |
+| `uninstall.sh` | Berjalan saat modul dihapus untuk membersihkan seluruh folder `/data/adb/flyksu/`. |
+| `webroot/` | Berisi seluruh antarmuka WebUI 7 tab (`index.html`, `style.css`, `app.js`). |
+
+### Berkas State & Pengaturan Privat (`/data/adb/flyksu/`, folder `0700` / file `0600`)
+| Nama Berkas | Fungsi Sederhana |
+| --- | --- |
+| `flyksu.conf` | Pengaturan utama (`auto_props_sync`, `auto_kernel_harden`, `service_avc_interval`). |
+| `guard.conf` | Aturan proteksi bootloop & AVC (`max_boot_failures`, `rescue_mode`, `avc_threshold`, `auto_disable_on_avc`, `protected_modules`). |
+| `props.conf` | Aturan properti kustom opsional (`kunci=nilai`). |
+| `guard.state` | Penghitung gagal boot aktif, tahap rescue, dan catatan jumlah AVC terakhir. |
+| `last_good_modules.state` | Daftar modul dari boot sehat terakhir (dipakai oleh mode rescue `smart`). |
+| `rescue_disabled.list` | Daftar modul yang sempat dinonaktifkan Rescue (dipakai tombol 1-klik **Pulihkan Modul**). |
+| `module_integrity.state` | Sidik jari checksum FNV-1a untuk fitur **Cek Integritas**. |
+| `audit_baseline.state` | Patokan hasil audit sistem untuk **Perbandingan Baseline** (`+BARU` / `-BERES`). |
+| `inspect_baseline.state` | Patokan hasil pindai massal aplikasi untuk perbandingan tab **Inspeksi**. |
+| `backup.conf` | Backup lokal privat hasil tombol **Backup Lokal**. |
+| `guard.log` / `watch.jsonl` | File log berukuran terbatas (rotasi otomatis) yang dibaca di **Pengaturan -> Log Terbaru**. |
+
+---
+
+## Kamus Istilah untuk Pemula
+
+| Istilah | Arti Sederhana |
+| --- | --- |
+| **KernelSU (KSU)** | Manajer root di level kernel yang hanya memberi akses root ke app pilihan dan otomatis menyembunyikan mount modul dari app biasa. |
+| **SUSFS** | Patch kernel tambahan yang menyembunyikan mount, path, dan parameter boot dari aplikasi non-root langsung di dalam kernel. |
+| **SELinux (`Enforcing` / `Permissive`)** | Kunci keamanan bawaan Android. `Enforcing` = aktif & aman; `Permissive` = dimatikan (sangat mudah terdeteksi & tidak aman). |
+| **`AVC` (`avc: denied`)** | Catatan log kernel saat proses diblokir oleh SELinux. Sesekali wajar; jika membanjir tiba-tiba menandakan ada modul bermasalah. |
+| **Overlay / `skip_mount`** | Cara modul mengubah file `/system` secara virtual. Menambahkan `skip_mount` memerintahkan KSU tidak memasang overlay modul tersebut agar jejak mount lebih bersih. |
+| **`resetprop`** | Alat bawaan KernelSU/Magisk untuk menyelaraskan properti read-only Android di memori tanpa merusak partisi sistem. |
+| **Fingerprint** | Identitas panjang perangkat (contoh: `Brand/Product/Device:...release-keys`). Recovery kustom sering meninggalkan tag `twrp`/`eng`/`test-keys` di `ro.bootimage.build.fingerprint`. |
+| **`TracerPid`** | Penanda proses Linux apakah aplikasi sedang ditempeli debugger/tracer seperti `strace` atau `frida` (`0` = bersih). |
+| **Zygisk** | Framework agar modul dapat menyuntikkan fitur ke aplikasi Android. Menyalakan 2 implementasi Zygisk bersamaan menyebabkan konflik dan jejak memori ganda. |
+| **PIF / Play Integrity** | Modul untuk menyelaraskan cek Play Integrity. Menyalakan 2 modul PIF sekaligus menyebabkan bentrok. |
+| **Baseline** | Foto patokan kondisi bersih yang disimpan agar perubahan atau kebocoran baru di masa depan langsung ketahuan otomatis. |
+| **`0700` / `0600`** | Izin Linux ketat yang berarti **hanya `root`** yang bisa membuka folder (`0700`) atau membaca/menulis file (`0600`); aplikasi biasa diblokir total. |
 
 ---
 

@@ -9,6 +9,10 @@ An all-in-one KernelSU module written 100% in **Pure Rust (`std`, zero external 
 - Private `0700` state directory and `0600` config/state/log files in `/data/adb/flyksu`.
 - Built-in 7-tab KernelSU WebUI with live **EN / ID / 中文** language switcher.
 
+### What FlyKSU Is (and Is Not) — In Plain Words
+- **What FlyKSU IS**: A **health scanner, 1-tap fixer, and safety airbag** for rooted Android phones. It checks whether your system or running apps leak root/debug traces, fixes safe leaks in 1 tap, protects you from bad module bootloops, and detects file conflicts between modules.
+- **What FlyKSU IS NOT**: It does **not** replace KernelSU, SUSFS, Zygisk/ReZygisk, or PlayIntegrityFix/TrickyStore. Instead, it **verifies** that those tools are configured cleanly and alerts you if anything conflicts or leaks.
+
 ---
 
 ## Requirements
@@ -128,6 +132,55 @@ Evaluates device hygiene with a 0–100 score (Grade A–F) without altering the
 | **7. Settings** | Turn `On` **Auto Props Sync** + **Auto Kernel Hardening**, keep **Auto-Disable on AVC Spike** `Off`, and use **Copy Backup** / **Backup Local**. | Keeps `100/100` hygiene automatically after every reboot with zero daily maintenance, and enables zero-terminal, zero-`/sdcard` config migration when changing ROMs or devices. |
 
 ---
+
+### Every Button & Indicator Explained (Beginner Reference)
+
+#### Top Bar (Always Visible)
+- **`EN / ID / 中文`**: Switches the entire WebUI language immediately (saved automatically).
+- **`Refresh`**: Re-reads live data for the currently open tab. It **never** reboots your phone.
+
+#### Tab 1 — Audit (System Health Check)
+- **Score (`0–100`) & Grade (`A–F`)**: Overall cleanliness score (`90–100 = A` is ideal).
+- **`Quick Fix`**: Runs all safe fixes in 1 tap (fixes `HIGH` leaked properties + kernel hardening + stops leftover kernel tracing) and refreshes the score.
+- **`Harden`**: Applies only the 3 kernel/folder locks (`dmesg_restrict=1`, `kptr_restrict=2`, `/data/adb 0700`).
+- **`Save Baseline`**: Saves your current clean audit result as a reference photo so future updates automatically highlight new leaks (`+NEW`).
+- **`Copy JSON`**: Copies the raw audit report to your clipboard for sharing or debugging.
+- **Regression Check card**: Automatically compares today's scan against your saved baseline (`+NEW` = new leak appeared, `-FIXED` = old leak fixed).
+
+#### Tab 2 — Inspect (App's-Eye View Check)
+- **`Running App` dropdown / `Package / PID` box**: Choose any currently open app (or type its package name/PID).
+- **`Inspect App`**: Checks that single app from its **own process view** across 5 checks: visible mounts (`mountinfo`), loaded libraries (`maps`), environment variables (`environ`), active debugger (`TracerPid`), and SELinux domain.
+- **`Scan All Apps`**: Scans **every** running user app in one go and puts leaked apps (`score < 100`) at the top.
+- **`Reload Apps`**: Refreshes the list of currently running user apps.
+- **`Save Baseline`**: Scans all running apps and saves the clean reference list (`+NEW` / `-FIXED` on future scans).
+- **`Detail`** *(on each batch row)*: Opens the full 5-check breakdown for that specific app.
+
+#### Tab 3 — Props (System Property Consistency)
+- **`Dry-Run`**: Previews property mismatches without changing anything.
+- **`Sync Now`**: Safely fixes only **`HIGH`** leaked properties (like `twrp`/`eng`/`test-keys` in bootimage fingerprint or insecure boot flags) while leaving stock OEM **`INFO`** properties untouched.
+- **`Custom Rules (props.conf)` -> `Property Key`, `Value`, `Add / Update Rule`, `Delete`**: Optional manual property overrides applied whenever you sync or reboot (leave empty if you do not need custom overrides).
+
+#### Tab 4 — Watch (Live Kernel Monitor)
+- **`Snapshot`**: Captures current mount count, recent SELinux `avc: denied` counts, and available kernel tracepoints (saved to `watch.jsonl`). Use after installing/updating modules to spot hidden SELinux errors.
+
+#### Tab 5 — Guard (Bootloop Airbag & Integrity)
+- **Status summary (`boot`, `wave`, `mode`, `rescues`, `Last AVC`)**: Shows failed boot counter, rescue stage, and new SELinux denials (`delta`) since the last check.
+- **`Reset Counter`**: Manually resets the boot failure counter back to `0`.
+- **`Recover Modules`**: Re-enables all modules that Bootloop Rescue automatically disabled.
+- **`Verify Modules`** *(Module Integrity Watcher)*: Compares scripts and binaries inside `/data/adb/modules/` against your saved fingerprint baseline (`ADDED`, `MODIFIED`, `REMOVED`).
+- **`Update Baseline`**: Accepts current module files as the new trusted integrity baseline (tap after you intentionally install/update a module).
+
+#### Tab 6 — Overlay (Module Mount Manager)
+- **`Mount Conflict` (`OVERLAP`)**: Warns when 2 or more active modules overwrite the exact same system file.
+- **Module status badges**: `ACTIVE` (mounting files into system), `SKIP MOUNT` (module runs scripts only, no system overlay), `NO MOUNT` (module has no overlay files), `DISABLED` (module turned off).
+- **`Skip Mount` / `Enable Mount`**: Toggles whether a specific module mounts files over `/system` (reboot required).
+- **`Minimal Profile` / `Full Profile`**: Quickly sets all overlay modules to `skip_mount` (minimal footprint) or re-enables all mounts (reboot required).
+
+#### Tab 7 — Settings (Automation, Backup & Logs)
+- **`Save`**: Validates and saves all 8 configuration options (explained in the Settings table below).
+- **`Backup Local` / `Restore Local`**: Saves or restores settings privately in `/data/adb/flyksu/backup.conf` (`0600`).
+- **`Copy Backup` / `Import File` / `Restore from Text`**: Transfers settings to a new ROM/phone via clipboard, Android file picker, or pasted text with zero `/sdcard` trace.
+- **`Guard Log` / `Watch Log`**: Shows recent rescue/AVC events or watch snapshots.
 
 ### How Baseline & Regression Diff Works (Beginner Guide)
 
@@ -273,6 +326,58 @@ Use this table to resolve every warning shown in the **Audit** or **Overlay** ta
 1. **Settings**: enable **Auto Props Sync on boot** + **Auto Kernel Hardening on boot** -> **Save**.
 2. **Audit**: tap **Quick Fix** -> confirm `100/100` -> tap **Save Baseline**.
 3. Turn off **USB Debugging** when done debugging, keep `/data/local/tmp` clean, and minimize active overlays in **Overlay**.
+
+---
+
+## Complete File Map (What Every File Does)
+
+### Module Files (`/data/adb/modules/flyksu/`)
+| Path | Purpose |
+| --- | --- |
+| `bin/flyksu` | The single Pure-Rust binary that runs every audit, inspect, fix, watch, guard, overlay, and config command. |
+| `skip_mount` | Tells KernelSU not to mount any overlay into `/system` (zero system footprint). |
+| `module.prop` | Module name, version, description, and KernelSU auto-update link (`update.json`). |
+| `customize.sh` | Runs once during flashing to check `arm64-v8a` architecture, preserve old settings, and set `0700`/`0755` permissions. |
+| `post-fs-data.sh` | Runs early at boot: increments bootloop counter (`boot-start`) and optionally applies auto props sync / kernel hardening. |
+| `service.sh` | Single-instance lightweight background loop that checks per-interval AVC spikes (`service_avc_interval`). |
+| `boot-completed.sh` | Runs once Android reaches home screen: resets bootloop counter (`boot-ok`), snapshots healthy modules, and runs late-boot sync/hardening if enabled. |
+| `action.sh` | Runs when you tap **Action** in KernelSU Manager to print a quick status + audit summary. |
+| `uninstall.sh` | Runs when you remove FlyKSU to cleanly delete `/data/adb/flyksu/`. |
+| `webroot/` | Contains the 7-tab WebUI (`index.html`, `style.css`, `app.js`). |
+
+### Private State & Config Files (`/data/adb/flyksu/`, `0700` dir / `0600` files)
+| File | Purpose |
+| --- | --- |
+| `flyksu.conf` | Main toggles (`auto_props_sync`, `auto_kernel_harden`, `service_avc_interval`). |
+| `guard.conf` | Bootloop & AVC guard rules (`max_boot_failures`, `rescue_mode`, `avc_threshold`, `auto_disable_on_avc`, `protected_modules`). |
+| `props.conf` | Optional custom `key=value` property overrides. |
+| `guard.state` | Live boot failure counter, rescue wave, and last AVC count. |
+| `last_good_modules.state` | Snapshot of modules from your last successful boot (used by `smart` rescue). |
+| `rescue_disabled.list` | List of modules disabled by Rescue (used by 1-tap **Recover Modules**). |
+| `module_integrity.state` | Saved FNV-1a file checksums for **Verify Modules**. |
+| `audit_baseline.state` | Saved system audit reference for **Regression Check** (`+NEW` / `-FIXED`). |
+| `inspect_baseline.state` | Saved batch app scan reference for **Inspect** regression diff. |
+| `backup.conf` | Private local backup created by **Backup Local**. |
+| `guard.log` / `watch.jsonl` | Bounded, auto-rotating logs read in **Settings -> Recent Logs**. |
+
+---
+
+## Beginner Glossary (Plain-Language Terms)
+
+| Term | Plain-Language Meaning |
+| --- | --- |
+| **KernelSU (KSU)** | Kernel-level root manager that grants root only to allowed apps and unmounts module traces from normal apps by default. |
+| **SUSFS** | Optional kernel patch layer that hides mounts, paths, and boot parameters from non-root apps directly inside the kernel. |
+| **SELinux (`Enforcing` / `Permissive`)** | Android's built-in security lock. `Enforcing` = active and safe; `Permissive` = disabled (major red flag for apps and security). |
+| **`AVC` (`avc: denied`)** | A kernel log message emitted whenever a process is blocked by SELinux. Occasional entries are normal; sudden floods indicate a broken module. |
+| **Overlay / `skip_mount`** | Modules modify `/system` virtually by mounting an overlay. Adding `skip_mount` tells KSU not to mount that module's overlay, reducing visible mount traces. |
+| **`resetprop`** | Tool built into KernelSU/Magisk used to adjust read-only Android properties in memory without modifying system partitions. |
+| **Fingerprint** | A long device identity string (e.g. `Brand/Product/Device:...release-keys`). Custom recoveries sometimes leave `twrp`/`eng`/`test-keys` inside `ro.bootimage.build.fingerprint`. |
+| **`TracerPid`** | A Linux process field showing whether a debugger/tracer (like `strace` or `frida`) is currently attached to an app (`0` = clean). |
+| **Zygisk** | Framework that lets modules hook into Android apps. Running 2 Zygisk implementations at once causes conflicts and extra memory traces. |
+| **PIF / Play Integrity** | Modules used to align Play Integrity checks. Running 2 PIF modules at once causes conflicts. |
+| **Baseline** | A saved reference snapshot of your device when clean, used to automatically spot what changed later. |
+| **`0700` / `0600`** | Strict Linux file permissions meaning **only `root`** can open the folder (`0700`) or read/write the file (`0600`); normal apps are completely blocked. |
 
 ---
 
